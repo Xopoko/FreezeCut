@@ -47,9 +47,12 @@ Line recognizeLine(VNRecognizedTextObservation *observation, QSize size)
 
 } // namespace
 
-Result recognize(const QImage &image, const QString &)
+Result recognize(const QImage &source, const QString &)
 {
     @autoreleasepool {
+        // Vision can miss a tightly cropped line if the glyphs touch the image edges.
+        const int border = source.height() < 32 ? 24 : 0;
+        const auto image = addBorder(visiblePixels(source), border);
         auto input = image.toCGImage();
         if (!input)
             input = image.convertToFormat(QImage::Format_ARGB32_Premultiplied).toCGImage();
@@ -59,7 +62,7 @@ Result recognize(const QImage &image, const QString &)
         auto *request = [VNRecognizeTextRequest new];
         request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
         request.automaticallyDetectsLanguage = YES;
-        // Avoid compiling a Neural Engine model on the first scan.
+        // Prefer the CPU for the main stage to reduce initial model setup time.
         auto *devices = [request supportedComputeStageDevicesAndReturnError:nullptr];
         for (id<MLComputeDeviceProtocol> device in devices[VNComputeStageMain]) {
             if ([device isKindOfClass:MLCPUComputeDevice.class]) {
@@ -76,6 +79,9 @@ Result recognize(const QImage &image, const QString &)
         Result result;
         for (VNRecognizedTextObservation *observation in request.results) {
             auto line = recognizeLine(observation, image.size());
+            for (auto &word : line)
+                word.bounds = word.bounds.translated(-border, -border).intersected(source.rect());
+            line.removeIf([](const Word &word) { return word.bounds.isEmpty(); });
             if (!line.isEmpty())
                 result.lines.append(std::move(line));
         }

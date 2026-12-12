@@ -115,6 +115,7 @@ public:
         setCursor(Qt::CrossCursor);
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_OpaquePaintEvent);
+        setObjectName(QStringLiteral("screenshotCanvas"));
         setAccessibleName(QStringLiteral("Screenshot"));
     }
 
@@ -930,7 +931,9 @@ struct EditorWindow::Ui {
         }
         const QRect area = annotation.affectedPixels().intersected(canvas->image.rect());
         const qint64 cost = qint64(area.width()) * area.height() * sizeof(QRgb);
-        if (cost > 0 && cost <= budget) {
+        // The first undo can reuse the original image, including its exact format
+        // and alpha values before conversion to the working pixel format.
+        if (historyCount > 0 && cost > 0 && cost <= budget) {
             while (!undoPatches.empty() && (undoBytes + cost > budget || undoPatches.size() >= maxPatches)) {
                 undoBytes -= undoPatches.front().pixels.sizeInBytes();
                 undoPatches.pop_front();

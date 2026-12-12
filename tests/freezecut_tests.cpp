@@ -75,7 +75,12 @@ class FreezeCutTests final : public QObject {
 private slots:
     void annotationRendering();
     void annotationDamage();
+    void undoRestoresOriginalPixels();
+    void scanIgnoresTransparentColors();
+    void scanBorderPreservesCrop();
     void scanTextSelection();
+    void scanTextDrag_data();
+    void scanTextDrag();
     void scanTextLifecycle();
     void pngExport();
     void regionSelectionHandsOffBeforeDismiss();
@@ -99,6 +104,60 @@ private slots:
 #endif
 };
 
+void FreezeCutTests::undoRestoresOriginalPixels()
+{
+    EditorWindow editor;
+    QImage original(240, 160, QImage::Format_ARGB32);
+    original.fill(QColor(1, 2, 3, 7));
+    editor.setCapture(original);
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowActive(&editor));
+    auto *canvas = editor.findChild<QWidget *>(QStringLiteral("screenshotCanvas"));
+    QVERIFY(canvas);
+    QTest::mousePress(canvas, Qt::LeftButton, {}, {10, 10});
+    QTest::mouseRelease(canvas, Qt::LeftButton, {}, {60, 40});
+    const auto marked = editor.currentImage();
+    QVERIFY(editor.hasUnsavedChanges());
+    QTest::keySequence(&editor, QKeySequence::Undo);
+    QCOMPARE(editor.currentImage().pixel(220, 150), original.pixel(220, 150));
+    QCOMPARE(editor.currentImage(), original);
+    QVERIFY(!editor.hasUnsavedChanges());
+    QTest::keySequence(&editor, QKeySequence::Redo);
+    QCOMPARE(editor.currentImage(), marked);
+}
+
+void FreezeCutTests::scanIgnoresTransparentColors()
+{
+    QImage image(4, 1, QImage::Format_ARGB32);
+    image.setDevicePixelRatio(2);
+    image.setPixel(0, 0, qRgba(0, 0, 0, 0));
+    image.setPixel(1, 0, qRgba(255, 255, 255, 0));
+    image.setPixel(2, 0, qRgb(0, 0, 0));
+    image.setPixel(3, 0, qRgb(255, 255, 255));
+    const auto pixels = TextScan::visiblePixels(image);
+    QCOMPARE(pixels.size(), image.size());
+    QCOMPARE(pixels.devicePixelRatio(), image.devicePixelRatio());
+    QVERIFY(!pixels.hasAlphaChannel());
+    QCOMPARE(pixels.pixel(0, 0), pixels.pixel(1, 0));
+    QCOMPARE(pixels.pixel(2, 0), image.pixel(2, 0));
+    QCOMPARE(pixels.pixel(3, 0), image.pixel(3, 0));
+    QVERIFY(pixels.pixel(1, 0) != pixels.pixel(2, 0) && pixels.pixel(1, 0) != pixels.pixel(3, 0));
+}
+
+void FreezeCutTests::scanBorderPreservesCrop()
+{
+    for (auto format : {QImage::Format_RGB32, QImage::Format_Grayscale8}) {
+        QImage crop(17, 9, format);
+        crop.fill(Qt::white);
+        crop.setPixelColor(0, 0, Qt::black);
+        crop.setDevicePixelRatio(2);
+        const auto padded = TextScan::addBorder(crop, 10);
+        QCOMPARE(padded.size(), QSize(37, 29));
+        QCOMPARE(padded.pixelColor(0, 0), QColor(Qt::white));
+        QCOMPARE(padded.copy(10, 10, 17, 9), crop);
+    }
+}
+
 void FreezeCutTests::scanTextSelection()
 {
     if (QApplication::platformName() != QStringLiteral("offscreen"))
@@ -113,11 +172,7 @@ void FreezeCutTests::scanTextSelection()
     auto *actions = editor.findChild<ImageActions *>();
     auto *all = buttonWithText(editor, QStringLiteral("Copy all text"));
     auto *selected = buttonWithText(editor, QStringLiteral("Copy selection"));
-    QWidget *canvas = nullptr;
-    for (auto *widget : editor.findChildren<QWidget *>()) {
-        if (widget->accessibleName() == QStringLiteral("Screenshot"))
-            canvas = widget;
-    }
+    auto *canvas = editor.findChild<QWidget *>(QStringLiteral("screenshotCanvas"));
     QVERIFY(actions && canvas && all && selected);
     QTest::mousePress(canvas, Qt::LeftButton, {}, {20, 20});
     QTest::mouseRelease(canvas, Qt::LeftButton, {}, {60, 60});
@@ -151,6 +206,9 @@ void FreezeCutTests::scanTextSelection()
     QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("Hello world\nВторая строка"));
     QTest::mouseClick(overlay, Qt::LeftButton, {}, at(500, 220));
     QVERIFY(!selected->isEnabled());
+    QApplication::clipboard()->setText(QStringLiteral("keep"));
+    QTest::keySequence(&editor, QKeySequence::Copy);
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("keep"));
     QTest::keySequence(&editor, QKeySequence::SelectAll);
     QVERIFY(selected->isEnabled());
     selected->click();
@@ -162,6 +220,53 @@ void FreezeCutTests::scanTextSelection()
     QTest::keySequence(&editor, QKeySequence::Copy);
     QCOMPARE(QApplication::clipboard()->image(), marked);
     QVERIFY(!editor.hasUnsavedChanges());
+}
+
+void FreezeCutTests::scanTextDrag_data()
+{
+    QTest::addColumn<QPoint>("start");
+    QTest::addColumn<QPoint>("end");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("past end of short line") << QPoint(50, 50) << QPoint(470, 50) << QStringLiteral("Title");
+    QTest::newRow("from right margin") << QPoint(470, 50) << QPoint(50, 50) << QStringLiteral("Title");
+    QTest::newRow("below text") << QPoint(30, 190) << QPoint(420, 190) << QString();
+    QTest::newRow("between words") << QPoint(120, 110) << QPoint(185, 110) << QString();
+    QTest::newRow("across margins") << QPoint(5, 110) << QPoint(490, 110) << QStringLiteral("One Two");
+}
+
+void FreezeCutTests::scanTextDrag()
+{
+    if (QApplication::platformName() != QStringLiteral("offscreen"))
+        QSKIP("Uses the isolated offscreen clipboard.");
+    QFETCH(QPoint, start);
+    QFETCH(QPoint, end);
+    QFETCH(QString, expected);
+    QWidget window;
+    QWidget canvas(&window);
+    canvas.setFixedSize(500, 220);
+    ImageActions actions(&window);
+    actions.move(0, 230);
+    window.show();
+    actions.scan(&canvas, QImage(canvas.size(), QImage::Format_RGB32), [](const QImage &, const QString &) {
+        TextScan::Result result;
+        result.lines = {
+            {{QStringLiteral("Title"), {25, 40, 60, 20}}},
+            {{QStringLiteral("One"), {25, 100, 60, 20}}, {QStringLiteral("Two"), {200, 100, 250, 20}}},
+        };
+        return result;
+    });
+    auto *copy = buttonWithText(actions, QStringLiteral("Copy selection"));
+    QVERIFY(copy);
+    QTRY_VERIFY(copy->isVisible());
+    auto *overlay = canvas.childAt(1, 1);
+    QVERIFY(overlay);
+    QTest::mousePress(overlay, Qt::LeftButton, {}, start);
+    QTest::mouseRelease(overlay, Qt::LeftButton, {}, end);
+    QCOMPARE(copy->isEnabled(), !expected.isEmpty());
+    if (copy->isEnabled()) {
+        copy->click();
+        QCOMPARE(QApplication::clipboard()->text(), expected);
+    }
 }
 
 void FreezeCutTests::scanTextLifecycle()

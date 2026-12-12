@@ -5,6 +5,7 @@
 #include <memory>
 
 class LibraryClient;
+class QCloseEvent;
 class QShowEvent;
 
 class LibraryWindow final : public QMainWindow {
@@ -18,6 +19,7 @@ signals:
     void settingsRequested();
 
 protected:
+    void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:

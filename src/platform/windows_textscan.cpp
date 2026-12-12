@@ -7,6 +7,7 @@
 #include <winrt/Windows.Storage.Streams.h>
 
 #include <QImage>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <utility>
@@ -51,6 +52,42 @@ SoftwareBitmap toSoftwareBitmap(const QImage &image)
     return SoftwareBitmap::CreateCopyFromBuffer(buffer, BitmapPixelFormat::Gray8, image.width(), image.height());
 }
 
+QVector<Line> recognizeWords(const OcrEngine &engine, const QImage &pixels, QSize original, int padding = 0)
+{
+    const qreal scaleX = qreal(original.width()) / (pixels.width() - 2 * padding);
+    const qreal scaleY = qreal(original.height()) / (pixels.height() - 2 * padding);
+    const QRectF imageBounds{QPointF(), QSizeF(original)};
+    const auto recognized = engine.RecognizeAsync(toSoftwareBitmap(pixels)).get();
+    QVector<Line> lines;
+    for (const auto &recognizedLine : recognized.Lines()) {
+        Line line;
+        for (const auto &word : recognizedLine.Words()) {
+            const auto text = word.Text();
+            const auto rect = word.BoundingRect();
+            const QRectF bounds((rect.X - padding) * scaleX, (rect.Y - padding) * scaleY,
+                                rect.Width * scaleX, rect.Height * scaleY);
+            const auto clipped = bounds.intersected(imageBounds);
+            if (!text.empty() && !clipped.isEmpty())
+                line.append({QString::fromWCharArray(text.c_str(), text.size()), clipped});
+        }
+        if (!line.isEmpty())
+            lines.append(std::move(line));
+    }
+    return lines;
+}
+
+QImage padSmallCapture(const QImage &pixels, int maximum, int padding)
+{
+    const int limit = maximum - 2 * padding;
+    QSize size = pixels.size() * 3;
+    if (std::max(size.width(), size.height()) > limit)
+        size.scale(limit, limit, Qt::KeepAspectRatio);
+    size = size.expandedTo({1, 1});
+    const QImage enlarged = pixels.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+        .convertToFormat(QImage::Format_Grayscale8);
+    return addBorder(enlarged, padding);
+}
+
 } // namespace
 
 Result recognize(const QImage &image, const QString &language)
@@ -65,36 +102,30 @@ Result recognize(const QImage &image, const QString &language)
             return {{}, QStringLiteral("Install an OCR language in Windows Settings to scan text.")};
 
         const auto maximum = static_cast<int>(OcrEngine::MaxImageDimension());
-        QImage pixels = image;
+        QImage pixels = visiblePixels(image);
         if (image.width() > maximum || image.height() > maximum) {
             const auto size = image.size().scaled(maximum, maximum, Qt::KeepAspectRatio).expandedTo({1, 1});
-            pixels = image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            pixels = pixels.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         }
-        pixels = pixels.convertToFormat(QImage::Format_Grayscale8);
+        pixels.convertTo(QImage::Format_Grayscale8);
         if (pixels.isNull())
             return {{}, QStringLiteral("Could not prepare the image for text recognition.")};
 
-        // The editor expects coordinates in the original image, including on high-DPI displays.
-        const qreal scaleX = qreal(image.width()) / pixels.width();
-        const qreal scaleY = qreal(image.height()) / pixels.height();
-        const auto recognized = engine.RecognizeAsync(toSoftwareBitmap(pixels)).get();
         Result result;
+        result.lines = recognizeWords(engine, pixels, image.size());
+        // A tight crop can leave too little room for Windows OCR to detect a line.
+        constexpr int cropPadding = 32;
+        if (result.lines.isEmpty() && std::min(pixels.width(), pixels.height()) <= 96
+            && maximum > 2 * cropPadding) {
+            const auto enlarged = padSmallCapture(pixels, maximum, cropPadding);
+            if (!enlarged.isNull())
+                result.lines = recognizeWords(engine, enlarged, image.size(), cropPadding);
+        }
         result.languages << QString::fromWCharArray(engine.RecognizerLanguage().LanguageTag().c_str());
         for (const auto &installed : OcrEngine::AvailableRecognizerLanguages()) {
             const auto tag = QString::fromWCharArray(installed.LanguageTag().c_str());
             if (tag != result.languages.first())
                 result.languages.append(tag);
-        }
-        for (const auto &recognizedLine : recognized.Lines()) {
-            Line line;
-            for (const auto &word : recognizedLine.Words()) {
-                const auto text = word.Text();
-                const auto rect = word.BoundingRect();
-                line.append({QString::fromWCharArray(text.c_str(), text.size()),
-                             QRectF(rect.X * scaleX, rect.Y * scaleY, rect.Width * scaleX, rect.Height * scaleY)});
-            }
-            if (!line.isEmpty())
-                result.lines.append(std::move(line));
         }
         return result;
     } catch (const winrt::hresult_error &) {

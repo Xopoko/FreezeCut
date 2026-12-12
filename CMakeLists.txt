@@ -90,6 +90,7 @@ add_library(freezecut_core STATIC
     src/tailscale.h
     src/tailrelay.cpp
     src/tailrelay.h
+    src/textscan.cpp
     src/textscan.h
     src/platform/autostart.cpp
     src/platform/autostart.h
@@ -266,7 +267,11 @@ if(BUILD_TESTING)
     target_link_libraries(freezecut_shots PRIVATE freezecut_core Qt6::Test)
     add_test(NAME freezecut_components COMMAND freezecut_tests)
     set_tests_properties(freezecut_components PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    foreach(component autostart librarysettings libraryserver librarystorage singleinstance tailscale tailrelay settingswindow)
+    set(test_components autostart librarysettings libraryserver librarystorage librarywindow singleinstance tailscale tailrelay settingswindow)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND test_components linux_textscan)
+    endif()
+    foreach(component IN LISTS test_components)
         add_executable(freezecut_${component}_tests tests/${component}_tests.cpp)
         target_link_libraries(freezecut_${component}_tests PRIVATE freezecut_core Qt6::Test Qt6::Network)
         add_test(NAME freezecut_${component} COMMAND freezecut_${component}_tests)

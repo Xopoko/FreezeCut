@@ -174,17 +174,24 @@ private:
         return QTransform::fromScale(qreal(width()) / pixels_.width(), qreal(height()) / pixels_.height());
     }
 
-    qsizetype nearestWord(QPointF point, bool dragging) const
+    qsizetype nearestWord(QPointF point, bool dragging, const QRectF &crossed = {}) const
     {
         const auto zoom = transform();
         qreal best = dragging ? std::numeric_limits<qreal>::max() : 64;
+        qreal bestRow = std::numeric_limits<qreal>::max();
         qsizetype index = -1;
         for (qsizetype i = 0; i < words_.size(); ++i) {
             const auto box = zoom.mapRect(words_.at(i).bounds);
+            if (!crossed.isEmpty() && !crossed.intersects(box))
+                continue;
             const auto dx = point.x() - std::clamp(point.x(), box.left(), box.right());
             const auto dy = point.y() - std::clamp(point.y(), box.top(), box.bottom());
             const auto distance = dx * dx + 4 * dy * dy;
-            if (distance < best) {
+            // Dragging past a short line should stay on that line, even when a
+            // word on the next line is closer to the pointer horizontally.
+            const auto row = std::max(0., std::abs(dy) - 2.);
+            if (dragging ? (row < bestRow || (row == bestRow && distance < best)) : distance < best) {
+                bestRow = row;
                 best = distance;
                 index = i;
             }
@@ -199,7 +206,10 @@ private:
         if (anchor_ < 0) {
             if ((point - *press_).manhattanLength() < QApplication::startDragDistance())
                 return;
-            anchor_ = nearestWord(*press_, true);
+            const auto crossed = QRectF(*press_, point).normalized().adjusted(-1, -1, 1, 1);
+            anchor_ = nearestWord(*press_, true, crossed);
+            if (anchor_ < 0)
+                return;
         }
         select(anchor_, nearestWord(point, true));
     }
@@ -208,9 +218,12 @@ private:
     {
         if (!ready())
             return;
+        const auto [first, last] = std::minmax(from, to);
+        if (first_ == first && last_ == last)
+            return;
         sweep_.stop();
-        first_ = std::min(from, to);
-        last_ = std::max(from, to);
+        first_ = first;
+        last_ = last;
         copySelection_->setEnabled(hasSelection());
         update();
     }
@@ -267,7 +280,7 @@ ImageActions::ImageActions(QWidget *parent) : QWidget(parent)
     });
     connect(new QShortcut(QKeySequence::Copy, this), &QShortcut::activated, this, [this] {
         if (overlay_)
-            copyText(!overlay_->hasSelection());
+            copyText(false);
         else
             emit copyRequested();
     });

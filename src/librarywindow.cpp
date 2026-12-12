@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QCache>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QItemSelectionModel>
@@ -769,6 +770,11 @@ struct LibraryWindow::Ui {
             }
             listing = false;
             refreshButton->setEnabled(true);
+            if (first && pages->currentWidget() == viewerPage) {
+                // Keep the order and cursor for the list the viewer is navigating.
+                needsRefresh = true;
+                return;
+            }
             if (!error.isEmpty()) {
                 if (model->rowCount() == 0) {
                     setListState(Icon::Warning, QStringLiteral("Couldn’t load screenshots"), error, QStringLiteral("Try again"));
@@ -1007,6 +1013,13 @@ LibraryWindow::LibraryWindow(LibraryClient &client, QWidget *parent, LibraryClie
 }
 
 LibraryWindow::~LibraryWindow() = default;
+
+void LibraryWindow::closeEvent(QCloseEvent *event)
+{
+    QMainWindow::closeEvent(event);
+    if (event->isAccepted())
+        ui->actions->stopScan();
+}
 
 void LibraryWindow::showEvent(QShowEvent *event)
 {

@@ -27,4 +27,8 @@ struct Result {
 using Recognizer = std::function<Result(const QImage &, const QString &)>;
 Result recognize(const QImage &image, const QString &language = {});
 
+// Keep hidden RGB data out of every recognizer.
+QImage visiblePixels(const QImage &image);
+QImage addBorder(const QImage &image, int padding);
+
 } // namespace TextScan

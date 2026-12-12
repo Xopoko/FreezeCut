@@ -11,6 +11,9 @@
 namespace TextScan {
 namespace {
 
+constexpr int maxSingleLineHeight = 96;
+constexpr int scanBorder = 10;
+
 bool runTesseract(QProcess &process, const QString &executable, const QStringList &arguments,
                   int timeout, const QByteArray &input = {})
 {
@@ -52,7 +55,7 @@ QString recognitionLanguages(const QByteArray &output)
     return languages.isEmpty() ? installed.value(0) : languages.join(u'+');
 }
 
-Result readWords(const QByteArray &output)
+Result readWords(const QByteArray &output, const QRect &imageBounds, int padding)
 {
     Result result;
     QList<QByteArray> previousLine;
@@ -61,8 +64,12 @@ Result readWords(const QByteArray &output)
         if (fields.size() < 12 || fields[0] != "5")
             continue;
 
+        // Single-line mode can read outlines and other graphics as characters.
+        if (padding > 0 && fields[10].toFloat() < 80)
+            continue;
         const QString text = QString::fromUtf8(fields[11]).trimmed();
-        const QRectF bounds(fields[6].toInt(), fields[7].toInt(), fields[8].toInt(), fields[9].toInt());
+        const QRectF word(fields[6].toInt(), fields[7].toInt(), fields[8].toInt(), fields[9].toInt());
+        const QRectF bounds = word.translated(-padding, -padding).intersected(imageBounds);
         if (text.isEmpty() || bounds.isEmpty())
             continue;
 
@@ -93,39 +100,61 @@ Result readWords(const QByteArray &output)
     return result;
 }
 
-} // namespace
-
-Result recognize(const QImage &image, const QString &)
+Result scanImage(const QImage &image, const QString &executable, const QString &languages,
+                 QProcess &process, const QRect &imageBounds, int padding = 0)
 {
-    const QString executable = QStandardPaths::findExecutable(QStringLiteral("tesseract"));
-    if (executable.isEmpty())
-        return {{}, QStringLiteral("Text scanning requires Tesseract. Install the tesseract-ocr package.")};
-
-    QProcess process;
-    process.setStandardErrorFile(QProcess::nullDevice());
-    if (!runTesseract(process, executable, {QStringLiteral("--list-langs")}, 3000))
-        return {{}, QStringLiteral("Could not load the Tesseract languages.")};
-
-    const QString languages = recognitionLanguages(process.readAllStandardOutput());
-    if (languages.isEmpty())
-        return {{}, QStringLiteral("Install a Tesseract language package, such as tesseract-ocr-eng.")};
-
     QBuffer png;
     if (!png.open(QIODevice::WriteOnly) || !image.save(&png, "PNG"))
-        return {{}, QStringLiteral("Could not prepare the screenshot for text scanning.")};
+        return {{}, QStringLiteral("Could not prepare the screenshot for text scanning."), {}};
 
     const QStringList arguments{QStringLiteral("stdin"), QStringLiteral("stdout"),
-        QStringLiteral("-l"), languages, QStringLiteral("--psm"), QStringLiteral("11"),
+        QStringLiteral("-l"), languages, QStringLiteral("--psm"), padding ? QStringLiteral("7") : QStringLiteral("11"),
         QStringLiteral("-c"), QStringLiteral("tessedit_create_tsv=1")};
-    if (!runTesseract(process, executable, arguments, 30000, png.data())) {
+    if (!runTesseract(process, executable, arguments, padding ? 5000 : 30000, png.data())) {
         return {{}, process.error() == QProcess::Timedout ? QStringLiteral("Text scanning timed out.")
-                                                          : QStringLiteral("Tesseract could not scan this screenshot.")};
+                                                          : QStringLiteral("Tesseract could not scan this screenshot."), {}};
     }
 
     const QByteArray output = process.readAllStandardOutput();
     if (!output.startsWith("level\t"))
-        return {{}, QStringLiteral("Tesseract returned an unexpected result.")};
-    return readWords(output);
+        return {{}, QStringLiteral("Tesseract returned an unexpected result."), {}};
+    return readWords(output, imageBounds, padding);
+}
+
+} // namespace
+
+Result recognize(const QImage &source, const QString &)
+{
+    const auto image = visiblePixels(source);
+    if (image.isNull())
+        return {{}, QStringLiteral("Could not prepare the screenshot for text scanning."), {}};
+
+    const QString executable = QStandardPaths::findExecutable(QStringLiteral("tesseract"));
+    if (executable.isEmpty())
+        return {{}, QStringLiteral("Text scanning requires Tesseract. Install the tesseract-ocr package."), {}};
+
+    QProcess process;
+    process.setStandardErrorFile(QProcess::nullDevice());
+    if (!runTesseract(process, executable, {QStringLiteral("--list-langs")}, 3000))
+        return {{}, QStringLiteral("Could not load the Tesseract languages."), {}};
+
+    const QString languages = recognitionLanguages(process.readAllStandardOutput());
+    if (languages.isEmpty())
+        return {{}, QStringLiteral("Install a Tesseract language package, such as tesseract-ocr-eng."), {}};
+
+    auto result = scanImage(image, executable, languages, process, image.rect());
+    if (!result.error.isEmpty() || !result.lines.isEmpty() || image.height() > maxSingleLineHeight)
+        return result;
+
+    // Sparse mode misses some single words in tight crops. Give the line detector a border.
+    const auto padded = addBorder(image, scanBorder);
+    if (padded.isNull())
+        return result;
+
+    auto fallback = scanImage(padded, executable, languages, process, image.rect(), scanBorder);
+    if (fallback.error.isEmpty())
+        return fallback;
+    return result;
 }
 
 } // namespace TextScan
