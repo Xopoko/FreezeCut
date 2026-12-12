@@ -31,6 +31,7 @@
 
 - **One shortcut away.** Press `⌘⌥⇧2` or `Ctrl+Alt+Shift+2` in any app. The screen freezes, so menus and tooltips stay where they were while you drag.
 - **Markup before sharing.** Redact covers sensitive details in the edited image. Blur softens details. Annotate with arrows, pen or rectangles, with full undo.
+- **Copy text from a screenshot.** Scan on your device, then select words on the image or copy all the text at once.
 - **Native on every desktop.** C++ and Qt Widgets. Capture, edit and save without an account. It follows your system's light or dark appearance.
 - **Automatic local history.** Open Library to find your captures on this device. You can also share screenshots across devices through Tailscale or an existing SSH library.
 - **Scriptable.** Capture from the command line or a desktop shortcut, straight to a PNG.
@@ -94,6 +95,16 @@ FreezeCut opens new screenshots in the editor and copies them to the clipboard b
 
 Use Redact rather than Blur for sensitive details. In the library viewer, `←` and `→` move between screenshots.
 
+### Scan text
+
+Open a screenshot in the editor or Library and click **Scan text** (`T`). Click a highlighted word or drag across words and lines. Use **Copy selection** (`Ctrl+C` or `⌘C`) or **Copy all text**. Press `Esc` or click **Done** to return to the image.
+
+The editor scans the image with your edits applied. Library scans the version you opened, which may be the original capture. Highlights stay out of the saved image.
+
+- **Windows** uses the recognition languages installed in Windows. If more than one is available, click the language code in the toolbar to scan again in another language.
+- **macOS** uses Apple Vision with automatic language detection.
+- **Ubuntu** uses Tesseract. The DEB and Snap include support for English and Russian. The DEB can also use an installed language pack matching your system language.
+
 ### Linux notes
 
 On Wayland the desktop may ask for permission to capture, and GNOME may also save its own copy in Pictures. A full-screen capture is whatever the screenshot portal returns, usually the whole desktop, and region capture shows it on one monitor.
@@ -153,7 +164,7 @@ On macOS the binary is `FreezeCut.app/Contents/MacOS/FreezeCut`. `--output` writ
 Requirements: CMake 3.21.1+, a C++20 compiler and Qt 6.4+ (Qt 6.8+ with MSVC on Windows). Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt` if CMake does not find Qt.
 
 ```sh
-sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-wayland libx11-dev libxcb1-dev  # Ubuntu
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-wayland libx11-dev libxcb1-dev tesseract-ocr tesseract-ocr-rus  # Ubuntu
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure

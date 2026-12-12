@@ -1,5 +1,7 @@
 #include "annotations.h"
 #include "controls.h"
+#include "editor.h"
+#include "imageactions.h"
 #include "libraryclient.h"
 #include "librarywindow.h"
 #include "pngexport.h"
@@ -8,6 +10,7 @@
 #include "settingswindow.h"
 #include "welcomewindow.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -32,8 +35,6 @@
 #include "platform/windows_shortcuts.h"
 #elif defined(Q_OS_LINUX)
 #include "application.h"
-
-#include <QClipboard>
 #endif
 
 namespace {
@@ -74,6 +75,8 @@ class FreezeCutTests final : public QObject {
 private slots:
     void annotationRendering();
     void annotationDamage();
+    void scanTextSelection();
+    void scanTextLifecycle();
     void pngExport();
     void regionSelectionHandsOffBeforeDismiss();
     void settingsValidation();
@@ -95,6 +98,100 @@ private slots:
     void captureCopiesImageToClipboard();
 #endif
 };
+
+void FreezeCutTests::scanTextSelection()
+{
+    if (QApplication::platformName() != QStringLiteral("offscreen"))
+        QSKIP("Uses the isolated offscreen clipboard.");
+
+    EditorWindow editor;
+    QImage image(600, 300, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    editor.setCapture(image);
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowActive(&editor));
+    auto *actions = editor.findChild<ImageActions *>();
+    auto *all = buttonWithText(editor, QStringLiteral("Copy all text"));
+    auto *selected = buttonWithText(editor, QStringLiteral("Copy selection"));
+    QWidget *canvas = nullptr;
+    for (auto *widget : editor.findChildren<QWidget *>()) {
+        if (widget->accessibleName() == QStringLiteral("Screenshot"))
+            canvas = widget;
+    }
+    QVERIFY(actions && canvas && all && selected);
+    QTest::mousePress(canvas, Qt::LeftButton, {}, {20, 20});
+    QTest::mouseRelease(canvas, Qt::LeftButton, {}, {60, 60});
+    QVERIFY(editor.hasUnsavedChanges());
+    const QImage marked = editor.currentImage();
+    actions->scan(canvas, marked, [](const QImage &, const QString &) {
+        TextScan::Result result;
+        result.lines = {
+            {{QStringLiteral("Hello"), {20, 40, 100, 40}}, {QStringLiteral("world"), {140, 40, 100, 40}}},
+            {{QStringLiteral("Вторая"), {20, 140, 120, 40}}, {QStringLiteral("строка"), {160, 140, 120, 40}}},
+        };
+        return result;
+    });
+    QTRY_VERIFY(all->isVisible());
+    QVERIFY(!selected->isEnabled());
+    auto *overlay = canvas->childAt(1, 1);
+    QVERIFY(overlay);
+    const auto at = [canvas](int x, int y) { return QPoint(canvas->width() * x / 600, canvas->height() * y / 300); };
+    QTest::mouseClick(overlay, Qt::LeftButton, {}, at(190, 60));
+    QVERIFY(selected->isEnabled());
+    selected->click();
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("world"));
+
+    QTest::keyClick(&editor, Qt::Key_Plus);
+    QCOMPARE(overlay->size(), canvas->size());
+    QTest::mousePress(overlay, Qt::LeftButton, {}, at(80, 160));
+    QTest::mouseRelease(overlay, Qt::LeftButton, {}, at(190, 60));
+    QTest::keySequence(&editor, QKeySequence::Copy);
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("world\nВторая"));
+    all->click();
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("Hello world\nВторая строка"));
+    QTest::mouseClick(overlay, Qt::LeftButton, {}, at(500, 220));
+    QVERIFY(!selected->isEnabled());
+    QTest::keySequence(&editor, QKeySequence::SelectAll);
+    QVERIFY(selected->isEnabled());
+    selected->click();
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("Hello world\nВторая строка"));
+    QCOMPARE(editor.currentImage(), marked);
+    QVERIFY(editor.hasUnsavedChanges());
+    QTest::keyClick(&editor, Qt::Key_Escape);
+    QVERIFY(!actions->scanning());
+    QTest::keySequence(&editor, QKeySequence::Copy);
+    QCOMPARE(QApplication::clipboard()->image(), marked);
+    QVERIFY(!editor.hasUnsavedChanges());
+}
+
+void FreezeCutTests::scanTextLifecycle()
+{
+    EditorWindow editor;
+    QImage image(300, 180, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    editor.setCapture(image);
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowActive(&editor));
+    auto *actions = editor.findChild<ImageActions *>();
+    QVERIFY(actions);
+    QSignalSpy messages(actions, &ImageActions::notice);
+    actions->scan(&editor, image, [](const QImage &, const QString &) -> TextScan::Result {
+        return {{}, QStringLiteral("Stale result")};
+    });
+    QVERIFY(actions->scanning());
+    editor.setCapture(image);
+    QVERIFY(!actions->scanning());
+    actions->scan(&editor, image, [](const QImage &, const QString &) { return TextScan::Result{}; });
+    QTRY_VERIFY(!actions->scanning());
+    QCOMPARE(messages.size(), 1);
+    QCOMPARE(messages.first().first().toString(), QStringLiteral("No text found"));
+    actions->scan(&editor, image, [](const QImage &, const QString &) -> TextScan::Result {
+        return {{}, QStringLiteral("No recognizer installed")};
+    });
+    QTRY_COMPARE(messages.size(), 2);
+    QCOMPARE(messages.last().first().toString(), QStringLiteral("No recognizer installed"));
+    QVERIFY(buttonWithText(editor, QStringLiteral("Scan text"))->isVisible());
+}
 
 void FreezeCutTests::welcomeUsesLocalProfile()
 {
@@ -511,6 +608,16 @@ void FreezeCutTests::standaloneLibrary()
     image.fill(Qt::blue);
     QVERIFY(!client.enqueue(image, QStringLiteral("full"), QDateTime::currentDateTimeUtc()).isEmpty());
     QTRY_COMPARE(grid->model()->rowCount(), 1);
+    QVERIFY(grid->isVisible());
+    grid->activated(grid->model()->index(0, 0));
+    auto *scan = buttonWithText(window, QStringLiteral("Scan text"));
+    auto *actions = window.findChild<ImageActions *>();
+    QVERIFY(scan && actions);
+    QTRY_VERIFY(scan->isVisible() && scan->isEnabled());
+    actions->scan(&window, image, [](const QImage &, const QString &) { return TextScan::Result{}; });
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QVERIFY(!actions->scanning() && scan->isVisible());
+    QTest::keyClick(&window, Qt::Key_Escape);
     QVERIFY(grid->isVisible());
 }
 

@@ -142,6 +142,15 @@ void paintIcon(QPainter &painter, Icon icon, const QRectF &rect, const QColor &c
         painter.drawPath(path);
         break;
     }
+    case Icon::ScanText:
+        polyline({{3, 8}, {3, 4}, {7, 4}});
+        polyline({{17, 4}, {21, 4}, {21, 8}});
+        polyline({{3, 16}, {3, 20}, {7, 20}});
+        polyline({{17, 20}, {21, 20}, {21, 16}});
+        line(7.5, 9, 16.5, 9);
+        line(7.5, 12.5, 16.5, 12.5);
+        line(7.5, 16, 13, 16);
+        break;
     case Icon::Copy:
         painter.drawRoundedRect(QRectF(8.5, 8.5, 11.5, 11.5), 2, 2);
         polyline({{5.5, 15.5}, {5, 15.5}, {4, 14.5}, {4, 5}, {5, 4}, {14.5, 4}, {15.5, 5}, {15.5, 5.5}});
@@ -560,10 +569,11 @@ Notice::Notice(QWidget *parent) : QWidget(parent), fade_(animation(this, 160)), 
     });
 }
 
-void Notice::flash(const QString &message)
+void Notice::flash(const QString &message, Icon icon)
 {
     const qreal from = isVisible() && opacity_ > 0.5 ? opacity_ : 0.0;
     message_ = message;
+    icon_ = icon;
     opacity_ = from;
     show();
     raise();
@@ -595,7 +605,7 @@ void Notice::paintEvent(QPaintEvent *)
     painter.setBrush(c.raised);
     painter.drawRoundedRect(body.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
     const QRectF icon(body.left() + 16, body.top() + 10, 16, 16);
-    paintIcon(painter, Icon::Check, icon, c.accent, 1.8);
+    paintIcon(painter, icon_, icon, icon_ == Icon::Warning ? c.warning : c.accent, 1.8);
     painter.setPen(c.text);
     painter.setFont(theme::font(13, theme::Weight::Medium));
     const QRectF text = body.adjusted(16 + 16 + 8, 9, -16, -9);

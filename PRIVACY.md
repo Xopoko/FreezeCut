@@ -6,4 +6,6 @@ FreezeCut has no account, advertising, analytics, or developer-operated screensh
 
 The local Library keeps captures until you remove them. To remove local captures, quit FreezeCut and remove the corresponding folders from its `history` directory. For the Mac App Store version, find that directory in Finder under `~/Library/Containers/io.github.xopoko.Frameline/Data/Library/Application Support/FreezeCut/.frameline/`. On Windows, the Microsoft Store and direct downloads both use `%USERPROFILE%\.frameline\`. The Linux snap uses `~/snap/freezecut/common/.frameline/`. Direct downloads on macOS and Linux use `~/.frameline/`. Exported copies and copies in a shared library are managed separately. You can turn off sharing and automatic uploads in Settings, and revoke Screen Recording permission in macOS System Settings.
 
+**Scan text** runs on your device. FreezeCut keeps the recognized text in memory while you select it and sends it to the system clipboard when you copy it. The Library does not store the recognized text.
+
 For privacy questions, use the [FreezeCut support page](https://github.com/Xopoko/FreezeCut/issues). Please keep personal information and screenshots out of public reports.

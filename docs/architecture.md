@@ -11,6 +11,7 @@ Everything except `main.cpp` is built into the `freezecut_core` static library, 
 | `capture` | Grabs screens. Uses GDI on Windows, ScreenCaptureKit on macOS (`platform/macos_capture.mm`), the screenshot portal on Wayland and Qt elsewhere. |
 | `regionselector` | Shows the frozen frames full-screen and crops the selection, including across monitors with different scale factors. |
 | `editor`, `annotations` | Editor window. Annotations are vectors applied to the image in order; undo keeps small pixel patches and replays from the original once they are evicted. |
+| `imageactions`, `textscan` | The editor and Library viewer share image actions and a selectable text overlay. A worker runs Windows OCR, Apple Vision or Tesseract on the displayed image. Word bounds stay in image pixels across zoom changes. |
 | `shortcuts` | Global hotkeys: `RegisterHotKey` and a low-level hook for `Win+S` (`platform/windows_shortcuts`), Carbon hotkeys on macOS, the GlobalShortcuts portal on Wayland, XCB grabs on X11. |
 | `settings`, `settingswindow` | `~/.frameline/settings.json`, library connection codes and the settings dialog. |
 | `platform/autostart` | Manages launch at sign-in through Windows Run or an MSIX startup task, a macOS LaunchAgent or `SMAppService`, and XDG autostart on Linux. |

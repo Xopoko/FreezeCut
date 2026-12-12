@@ -2,6 +2,7 @@
 
 #include "annotations.h"
 #include "controls.h"
+#include "imageactions.h"
 #include "pngexport.h"
 #include "theme.h"
 
@@ -21,6 +22,7 @@
 #include <QNativeGestureEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QRegion>
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -503,6 +505,7 @@ struct EditorWindow::Ui {
         pages->addWidget(makeLauncher());
         pages->addWidget(makeEditor());
         toast = new Notice(stage);
+        QObject::connect(actions, &ImageActions::notice, toast, &Notice::flash);
         QObject::connect(toast, &Notice::messageChanged, &window, [this] { layoutStage(); });
         stage->onResize = [this] { layoutStage(); };
 
@@ -523,8 +526,9 @@ struct EditorWindow::Ui {
     Button *undo = nullptr;
     Button *redo = nullptr;
     QWidget *editSeparator = nullptr;
-    Button *copy = nullptr;
-    Button *save = nullptr;
+    ImageActions *actions = nullptr;
+    QWidget *markOptions = nullptr;
+    QLabel *selectionTip = nullptr;
     Button *heroRegion = nullptr;
     Button *heroScreen = nullptr;
     QLabel *shortcutTip = nullptr;
@@ -584,15 +588,19 @@ struct EditorWindow::Ui {
         editSeparator = separator(bar);
         row->addWidget(editSeparator);
 
-        copy = new Button(Button::Tonal, Icon::Copy, QStringLiteral("Copy"), bar);
-        save = new Button(Button::Primary, Icon::Save, QStringLiteral("Save"), bar);
-        copy->setToolTip(withKeys(QStringLiteral("Copy to clipboard"), nativeKeys(QKeySequence::Copy)));
-        save->setToolTip(withKeys(QStringLiteral("Save as PNG"), nativeKeys(QKeySequence::Save)));
-        QObject::connect(copy, &QPushButton::clicked, &window, [this] { copyImage(); });
-        QObject::connect(save, &QPushButton::clicked, &window, [this] { saveImage(); });
-        row->addWidget(copy);
-        row->addSpacing(4);
-        row->addWidget(save);
+        actions = new ImageActions(bar);
+        QObject::connect(actions, &ImageActions::copyRequested, &window, [this] { copyImage(); });
+        QObject::connect(actions, &ImageActions::saveRequested, &window, [this] { saveImage(); });
+        QObject::connect(actions, &ImageActions::scanRequested, &window, [this] { scanText(); });
+        QObject::connect(actions, &ImageActions::scanModeChanged, &window, [this] {
+            const bool scanning = actions->scanning();
+            markOptions->setVisible(!scanning);
+            selectionTip->setVisible(scanning);
+            tools->setExclusive(false);
+            tools->button(static_cast<int>(canvas->tool))->setChecked(!scanning);
+            tools->setExclusive(true);
+        });
+        row->addWidget(actions);
         row->addSpacing(4);
 
         auto *settings = new Button(Button::Ghost, Icon::Settings, {}, bar);
@@ -737,23 +745,32 @@ struct EditorWindow::Ui {
         row->setContentsMargins(12, 5, 12, 5);
         row->setSpacing(2);
 
-        auto *colorGroup = new QButtonGroup(footer);
+        markOptions = new QWidget(footer);
+        auto *options = new QHBoxLayout(markOptions);
+        options->setContentsMargins(0, 0, 0, 0);
+        options->setSpacing(2);
+        row->addWidget(markOptions);
+        selectionTip = theme::label(withKeys(QStringLiteral("Click a word or drag to select text"), nativeKeys(QKeySequence::Copy)),
+                                    "muted", footer);
+        selectionTip->hide();
+        row->addWidget(selectionTip);
+        auto *colorGroup = new QButtonGroup(markOptions);
         for (const auto &[name, value] : markColors) {
-            auto *swatch = new Swatch(QString::fromLatin1(name), QColor(QRgb(value)), footer);
+            auto *swatch = new Swatch(QString::fromLatin1(name), QColor(QRgb(value)), markOptions);
             colorGroup->addButton(swatch);
             swatches.append(swatch);
-            row->addWidget(swatch);
+            options->addWidget(swatch);
             QObject::connect(swatch, &QAbstractButton::clicked, &window, [this, swatch] { canvas->color = swatch->color; });
         }
         swatches.first()->setChecked(true);
 
-        row->addWidget(separator(footer));
-        auto *strokeGroup = new QButtonGroup(footer);
+        options->addWidget(separator(markOptions));
+        auto *strokeGroup = new QButtonGroup(markOptions);
         for (const int pixels : strokeWidths) {
-            auto *choice = new StrokeChoice(pixels, footer);
+            auto *choice = new StrokeChoice(pixels, markOptions);
             strokeGroup->addButton(choice);
             strokes.append(choice);
-            row->addWidget(choice);
+            options->addWidget(choice);
             QObject::connect(choice, &QAbstractButton::clicked, &window, [this, pixels] { canvas->strokeWidth = pixels; });
         }
         strokes.at(defaultStrokeIndex)->setChecked(true);
@@ -792,8 +809,9 @@ struct EditorWindow::Ui {
         pages->setGeometry(stage->rect());
         const int width = stage->width();
         for (Button *button : {regionButton, screenButton, libraryButton}) {
-            button->setCompact(width < 840);
+            button->setCompact(width < 940);
         }
+        actions->setCompact(width < 800);
         if (toast->isVisible()) {
             const QSize size = toast->sizeFor(std::min(width - 32, 520));
             toast->setGeometry((width - size.width()) / 2, 14 - Notice::shadowMargin, size.width(), size.height());
@@ -806,8 +824,10 @@ struct EditorWindow::Ui {
         addShortcut(QKeySequence::Undo, [this] { moveHistory(-1); });
         addShortcut(QKeySequence::Redo, [this] { moveHistory(1); });
         addShortcut(QKeySequence::Save, [this] { saveImage(); });
-        addShortcut(QKeySequence::Copy, [this] { copyImage(); });
-        addShortcut(QKeySequence(Qt::Key_Escape), [this] { canvas->cancelStroke(); });
+        addShortcut(QKeySequence(Qt::Key_Escape), [this] {
+            if (!actions->stopScan())
+                canvas->cancelStroke();
+        });
         addShortcut(QKeySequence(Qt::Key_0), [this] { setFit(); });
         addShortcut(QKeySequence(Qt::Key_1), [this] { setZoom(1); });
         addShortcut(QKeySequence(Qt::Key_Plus), [this] { stepZoom(1); });
@@ -823,6 +843,7 @@ struct EditorWindow::Ui {
 
     void selectTool(Tool tool)
     {
+        actions->stopScan();
         canvas->cancelStroke();
         canvas->tool = tool;
         tools->button(static_cast<int>(tool))->setChecked(true);
@@ -834,7 +855,7 @@ struct EditorWindow::Ui {
         const bool hasImage = !source.isNull();
         for (QWidget *control : {static_cast<QWidget *>(regionButton), static_cast<QWidget *>(screenButton),
                                  static_cast<QWidget *>(undo), static_cast<QWidget *>(redo), editSeparator,
-                                 static_cast<QWidget *>(copy), static_cast<QWidget *>(save)}) {
+                                 static_cast<QWidget *>(actions)}) {
             control->setVisible(hasImage);
         }
         undo->setEnabled(historyCount > 0);
@@ -855,6 +876,7 @@ struct EditorWindow::Ui {
 
     void setCapture(QImage image)
     {
+        actions->stopScan();
         image.setDevicePixelRatio(1);
         source = std::move(image);
         canvas->opaque = !source.hasAlphaChannel();
@@ -878,6 +900,7 @@ struct EditorWindow::Ui {
     {
         canvas->cancelStroke();
         if (step < 0 && historyCount > 0) {
+            actions->stopScan();
             --historyCount;
             if (!undoPatches.empty() && undoPatches.back().index == historyCount) {
                 const UndoPatch &patch = undoPatches.back();
@@ -895,6 +918,7 @@ struct EditorWindow::Ui {
 
     void applyNextAnnotation()
     {
+        actions->stopScan();
         // Keep recent undos cheap without retaining a full-size image per edit.
         // Older states are reconstructed from the original and the vector annotations.
         constexpr qsizetype budget = 64 * 1024 * 1024;
@@ -982,6 +1006,26 @@ struct EditorWindow::Ui {
                                    : QStringLiteral("Click to fit the window  ·  0"));
     }
 
+    void scanText()
+    {
+        canvas->cancelStroke();
+        // Some engines read solid redaction blocks as punctuation.
+        QRegion redacted;
+        for (qsizetype i = 0; i < historyCount; ++i) {
+            if (annotations.at(i).tool == Tool::Redact)
+                redacted += annotations.at(i).affectedPixels();
+        }
+        actions->scan(canvas, canvas->image, [redacted](const QImage &image, const QString &language) {
+            auto result = TextScan::recognize(image, language);
+            if (!redacted.isEmpty()) {
+                for (auto &line : result.lines)
+                    line.removeIf([&](const auto &word) { return redacted.contains(word.bounds.center().toPoint()); });
+                result.lines.removeIf([](const auto &line) { return line.isEmpty(); });
+            }
+            return result;
+        });
+    }
+
     void copyImage()
     {
         if (canvas->image.isNull()) {
@@ -1012,6 +1056,7 @@ void EditorWindow::closeEvent(QCloseEvent *event)
 {
     QMainWindow::closeEvent(event);
     if (event->isAccepted()) {
+        ui->actions->stopScan();
         emit closeAccepted();
     }
 }

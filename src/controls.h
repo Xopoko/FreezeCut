@@ -16,7 +16,7 @@ class QVariantAnimation;
 
 enum class Icon {
     None, Region, Screen, Library, Settings, Arrow, Pen, Rectangle, Blur, Redact, Undo, Redo,
-    Copy, Save, Minus, Plus, Back, Forward, Refresh, Check, Warning,
+    ScanText, Copy, Save, Minus, Plus, Back, Forward, Refresh, Check, Warning,
 };
 
 // Draws an icon from a 24-unit grid into rect.
@@ -122,7 +122,7 @@ public:
     static constexpr int shadowMargin = 8;
 
     // Shows the message, then fades it out.
-    void flash(const QString &message);
+    void flash(const QString &message, Icon icon = Icon::Check);
     // The size the notice needs, shadow included, when it may be at most maxWidth wide.
     QSize sizeFor(int maxWidth) const;
 
@@ -134,6 +134,7 @@ protected:
 
 private:
     QString message_;
+    Icon icon_ = Icon::Check;
     QVariantAnimation *fade_;
     QTimer *hold_;
     qreal opacity_ = 1;

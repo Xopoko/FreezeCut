@@ -34,6 +34,7 @@ apps:
       - bin/freezecut-launch
     environment:
       XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
+      TESSDATA_PREFIX: $SNAP/usr/share/tesseract-ocr/5/tessdata
     autostart: io.github.xopoko.Frameline.desktop
     plugs:
       - desktop
@@ -136,6 +137,9 @@ parts:
     plugin: nil
     source: .
     stage-packages:
+      - tesseract-ocr
+      - tesseract-ocr-eng
+      - tesseract-ocr-rus
       - xkb-data
     override-build: |
       version="$(sed -nE 's/^project\(FreezeCut VERSION ([0-9.]+)[[:space:]].*$/\1/p' "$CRAFT_PART_SRC/CMakeLists.txt")"

@@ -1,6 +1,7 @@
 #include "librarywindow.h"
 
 #include "controls.h"
+#include "imageactions.h"
 #include "libraryclient.h"
 #include "pngexport.h"
 #include "theme.h"
@@ -362,6 +363,8 @@ public:
 
     const QImage &image() const { return canvas->image; }
 
+    void scanText(ImageActions *actions) { actions->scan(canvas, image()); }
+
 protected:
     bool viewportEvent(QEvent *event) override
     {
@@ -469,6 +472,8 @@ struct LibraryWindow::Ui {
         updateSync(client->pendingCount(), {});
 
         addShortcut(QKeySequence(Qt::Key_Escape), [this] {
+            if (actions->stopScan())
+                return;
             if (pages->currentWidget() == viewerPage) {
                 showList();
             } else {
@@ -481,7 +486,6 @@ struct LibraryWindow::Ui {
             }
         });
         addShortcut(QKeySequence::Save, [this] { saveImage(); });
-        addShortcut(QKeySequence::Copy, [this] { copyImage(); });
         // Arrow keys belong to the grid while it is showing, so these only apply inside the viewer.
         addShortcut(QKeySequence(Qt::Key_Left), [this] { step(-1); }, viewerPage);
         addShortcut(QKeySequence(Qt::Key_Right), [this] { step(1); }, viewerPage);
@@ -527,8 +531,7 @@ struct LibraryWindow::Ui {
     Button *previousButton = nullptr;
     Button *nextButton = nullptr;
     Segmented *zoomMode = nullptr;
-    Button *copyButton = nullptr;
-    Button *saveButton = nullptr;
+    ImageActions *actions = nullptr;
     LibraryItem openedItem;
     int openedRow = -1;
     quint64 viewerGeneration = 0;
@@ -688,15 +691,11 @@ struct LibraryWindow::Ui {
         QObject::connect(zoomMode, &Segmented::currentChanged, &context, [this](int index) { imageView->setFit(index == 0); });
         row->addWidget(zoomMode);
         row->addSpacing(8);
-        copyButton = new Button(Button::Tonal, Icon::Copy, QStringLiteral("Copy"), bar);
-        saveButton = new Button(Button::Primary, Icon::Save, QStringLiteral("Save"), bar);
-        copyButton->setToolTip(QStringLiteral("Copy to clipboard"));
-        saveButton->setToolTip(QStringLiteral("Save as PNG"));
-        QObject::connect(copyButton, &QPushButton::clicked, &context, [this] { copyImage(); });
-        QObject::connect(saveButton, &QPushButton::clicked, &context, [this] { saveImage(); });
-        row->addWidget(copyButton);
-        row->addSpacing(4);
-        row->addWidget(saveButton);
+        actions = new ImageActions(bar);
+        QObject::connect(actions, &ImageActions::scanRequested, &context, [this] { imageView->scanText(actions); });
+        QObject::connect(actions, &ImageActions::copyRequested, &context, [this] { copyImage(); });
+        QObject::connect(actions, &ImageActions::saveRequested, &context, [this] { saveImage(); });
+        row->addWidget(actions);
         column->addWidget(bar);
 
         auto *area = new Frame(page);
@@ -709,7 +708,10 @@ struct LibraryWindow::Ui {
         imageView = new ImageView(viewerContent);
         viewerContent->addWidget(imageView);
         viewerToast = new Notice(area);
-        const auto place = [this, area] {
+        QObject::connect(actions, &ImageActions::notice, viewerToast, &Notice::flash);
+        const auto place = [this, area, back] {
+            back->setCompact(area->width() < 660);
+            actions->setCompact(area->width() < 760);
             viewerContent->setGeometry(area->rect());
             if (viewerToast->isVisible()) {
                 const QSize size = viewerToast->sizeFor(std::min(area->width() - 32, 480));
@@ -942,6 +944,7 @@ struct LibraryWindow::Ui {
     void showList()
     {
         ++viewerGeneration;
+        actions->stopScan();
         imageView->setImage({});
         pages->setCurrentWidget(listPage);
         if (grid->currentIndex().isValid()) {
@@ -954,10 +957,10 @@ struct LibraryWindow::Ui {
     void requestImage()
     {
         const quint64 generation = ++viewerGeneration;
+        actions->stopScan();
         viewerContent->setCurrentWidget(viewerState);
         viewerState->set(Icon::Refresh, QStringLiteral("Loading full-size screenshot…"), {});
-        saveButton->setEnabled(false);
-        copyButton->setEnabled(false);
+        actions->setEnabled(false);
         zoomMode->setEnabled(false);
         client->image(openedItem.id, false, &context, [this, generation](QImage image, QString error) {
             if (generation != viewerGeneration) {
@@ -972,15 +975,14 @@ struct LibraryWindow::Ui {
             viewerContent->setCurrentWidget(imageView);
             zoomMode->setCurrent(0);
             imageView->setImage(std::move(image));
-            saveButton->setEnabled(true);
-            copyButton->setEnabled(true);
+            actions->setEnabled(true);
             zoomMode->setEnabled(true);
         });
     }
 
     bool imageReady() const
     {
-        return pages->currentWidget() == viewerPage && saveButton->isEnabled();
+        return pages->currentWidget() == viewerPage && actions->isEnabled();
     }
 
     void copyImage()

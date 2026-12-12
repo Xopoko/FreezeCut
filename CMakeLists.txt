@@ -65,6 +65,8 @@ add_library(freezecut_core STATIC
     src/controls.h
     src/editor.cpp
     src/editor.h
+    src/imageactions.cpp
+    src/imageactions.h
     src/libraryclient.cpp
     src/libraryclient.h
     src/libraryprotocol.h
@@ -88,6 +90,7 @@ add_library(freezecut_core STATIC
     src/tailscale.h
     src/tailrelay.cpp
     src/tailrelay.h
+    src/textscan.h
     src/platform/autostart.cpp
     src/platform/autostart.h
     src/platform/reducedmotion.h
@@ -103,8 +106,9 @@ target_link_libraries(freezecut_core PUBLIC Qt6::Widgets PRIVATE Qt6::Network Qt
 
 if(WIN32)
     target_sources(freezecut_core PRIVATE
+        src/platform/windows_textscan.cpp
         src/platform/reducedmotion.cpp src/platform/windows_shortcuts.cpp src/platform/windows_shortcuts.h)
-    target_link_libraries(freezecut_core PRIVATE user32 shell32 gdi32 dwmapi ws2_32 iphlpapi)
+    target_link_libraries(freezecut_core PRIVATE user32 shell32 gdi32 dwmapi ws2_32 iphlpapi windowsapp)
     if(FREEZECUT_WINDOWS_STORE)
         set(FREEZECUT_WINDOWS_STORE_BUILD_NUMBER "" CACHE STRING "Microsoft Store build number for source distribution")
         if(NOT FREEZECUT_WINDOWS_STORE_BUILD_NUMBER MATCHES "^[1-9][0-9]*$")
@@ -113,22 +117,23 @@ if(WIN32)
         target_sources(freezecut_core PRIVATE src/platform/windows_store_autostart.cpp)
         target_compile_definitions(freezecut_core PUBLIC FREEZECUT_WINDOWS_STORE
             FREEZECUT_STORE_SOURCE_URL="https://github.com/Xopoko/FreezeCut/releases/tag/v${PROJECT_VERSION}-microsoft-store.${FREEZECUT_WINDOWS_STORE_BUILD_NUMBER}")
-        target_link_libraries(freezecut_core PRIVATE windowsapp)
     endif()
 elseif(APPLE)
     enable_language(OBJCXX)
     set_target_properties(freezecut_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
-    target_sources(freezecut_core PRIVATE src/platform/macos_capture.mm src/platform/macos_reducedmotion.mm)
-    set_source_files_properties(src/platform/macos_capture.mm src/platform/macos_reducedmotion.mm
-        PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    set(mac_sources src/platform/macos_capture.mm src/platform/macos_reducedmotion.mm src/platform/macos_textscan.mm)
+    target_sources(freezecut_core PRIVATE ${mac_sources})
+    set_source_files_properties(${mac_sources} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
     find_library(CARBON_FRAMEWORK Carbon REQUIRED)
     find_library(APPLICATION_SERVICES_FRAMEWORK ApplicationServices REQUIRED)
     find_library(SCREEN_CAPTURE_KIT_FRAMEWORK ScreenCaptureKit REQUIRED)
     find_library(CORE_GRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
+    find_library(CORE_ML_FRAMEWORK CoreML REQUIRED)
+    find_library(VISION_FRAMEWORK Vision REQUIRED)
     target_link_libraries(freezecut_core PRIVATE
         ${CARBON_FRAMEWORK} ${APPLICATION_SERVICES_FRAMEWORK} ${SCREEN_CAPTURE_KIT_FRAMEWORK}
-        ${CORE_GRAPHICS_FRAMEWORK} ${APPKIT_FRAMEWORK} objc)
+        ${CORE_GRAPHICS_FRAMEWORK} ${APPKIT_FRAMEWORK} ${VISION_FRAMEWORK} ${CORE_ML_FRAMEWORK} objc)
     if(FREEZECUT_MAC_APP_STORE)
         find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
         find_library(SERVICE_MANAGEMENT_FRAMEWORK ServiceManagement REQUIRED)
@@ -143,6 +148,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)
     find_package(X11 REQUIRED COMPONENTS xcb)
     target_sources(freezecut_core PRIVATE
+        src/platform/linux_textscan.cpp
         src/platform/reducedmotion.cpp src/platform/portal_request.cpp src/platform/portal_request.h)
     target_link_libraries(freezecut_core PRIVATE Qt6::DBus X11::xcb)
 else()
@@ -239,7 +245,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
     set(CPACK_DEBIAN_PACKAGE_SECTION graphics)
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins, qt6-wayland, xdg-desktop-portal, wl-clipboard")
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins, qt6-wayland, xdg-desktop-portal, wl-clipboard, tesseract-ocr, tesseract-ocr-rus")
     # Replace older packages while keeping their commands available to scripts and desktop shortcuts.
     set(CPACK_DEBIAN_PACKAGE_REPLACES "frameline, screenframe")
     set(CPACK_DEBIAN_PACKAGE_CONFLICTS "frameline, screenframe")
