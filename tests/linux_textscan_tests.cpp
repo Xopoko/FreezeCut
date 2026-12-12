@@ -54,6 +54,17 @@ esac
     const auto blank = TextScan::recognize(large);
     QVERIFY2(blank.error.isEmpty(), qPrintable(blank.error));
     QVERIFY(blank.lines.isEmpty());
+
+    // A hit on the first pass has the same padding, but no fallback confidence filter.
+    auto sparse = script;
+    sparse.replace("11) ;;", "11) printf '5\\t1\\t1\\t1\\t1\\t1\\t14\\t12\\t20\\t10\\t76\\tOK\\n' ;;");
+    QVERIFY(fake.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(fake.write(sparse), sparse.size());
+    fake.close();
+    const auto first = TextScan::recognize(tight);
+    QCOMPARE(first.lines.size(), 1);
+    QCOMPARE(first.lines.first().first().text, QStringLiteral("OK"));
+    QCOMPARE(first.lines.first().first().bounds, QRectF(4, 2, 20, 10));
 }
 
 QTEST_GUILESS_MAIN(LinuxTextScanTests)
