@@ -80,6 +80,8 @@ FreezeCut was previously called Frameline and ScreenFrame. Quit the old app befo
 
 Global shortcuts work while FreezeCut is running, including from the tray. In **Settings** you can move region capture to the system key instead: `Win+S`, `⌘⇧5` or `Super+S`. On macOS, first turn off **Screenshot and recording options** under **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**.
 
+On macOS, FreezeCut stays in the menu bar and never shows a Dock icon. Choose **Open FreezeCut** from the menu bar to reopen the editor.
+
 Turn on **Start FreezeCut when I sign in** in **Settings** and save to start FreezeCut in the tray at your next login. If you move the app to a new location, enable the setting from that copy.
 
 For a region, drag over the frozen screen and release. `Esc` or a right click cancels.

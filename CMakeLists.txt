@@ -165,13 +165,12 @@ if(APPLE)
         MACOSX_BUNDLE_GUI_IDENTIFIER io.github.xopoko.Frameline
         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
         MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/FreezeCutInfo.plist.in"
         MACOSX_BUNDLE_ICON_FILE FreezeCut.icns)
     target_sources(freezecut PRIVATE resources/FreezeCut.icns)
     set_source_files_properties(resources/FreezeCut.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     if(FREEZECUT_MAC_APP_STORE)
-        set_target_properties(freezecut PROPERTIES
-            MACOSX_BUNDLE_BUNDLE_VERSION "${FREEZECUT_MAC_BUILD_NUMBER}"
-            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/FreezeCutStoreInfo.plist.in")
+        set_target_properties(freezecut PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "${FREEZECUT_MAC_BUILD_NUMBER}")
     endif()
 endif()
 
@@ -280,4 +279,10 @@ if(BUILD_TESTING)
     add_test(NAME freezecut_cli_help COMMAND freezecut --help)
     add_test(NAME freezecut_cli_rejects_invalid_options COMMAND freezecut capture full --no-preview)
     set_tests_properties(freezecut_cli_rejects_invalid_options PROPERTIES WILL_FAIL TRUE)
+    if(APPLE)
+        add_test(NAME freezecut_macos_menu_bar_only
+            COMMAND /usr/bin/plutil -extract LSUIElement raw -expect bool
+                "$<TARGET_BUNDLE_CONTENT_DIR:freezecut>/Info.plist")
+        set_tests_properties(freezecut_macos_menu_bar_only PROPERTIES PASS_REGULAR_EXPRESSION "^true")
+    endif()
 endif()

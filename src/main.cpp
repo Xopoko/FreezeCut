@@ -125,8 +125,7 @@ int main(int argc, char **argv)
     }
 
 #if defined(Q_OS_MACOS)
-    if (options.trayOnly)
-        qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+    qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
 #endif
     QLocale::setDefault(QLocale(QLocale::English));
     QApplication app(argc, argv);
@@ -172,7 +171,7 @@ int main(int argc, char **argv)
             }
         });
 #if defined(Q_OS_MACOS)
-        // Finder and the Dock reopen an existing app by activating it instead of starting a process.
+        // Finder can reopen the running app by activating it without starting a new process.
         QObject::connect(&app, &QGuiApplication::applicationStateChanged, &controller,
                          [&controller](Qt::ApplicationState state) {
             if (state != Qt::ApplicationActive)
