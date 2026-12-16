@@ -10,7 +10,7 @@ Everything except `main.cpp` is built into the `freezecut_core` static library, 
 | `application` | Owns the windows, tray, shortcuts, library client and hosted library. Keeps the latest capture available for editing. |
 | `capture` | Grabs screens and lists available windows. Uses GDI and PrintWindow on Windows, ScreenCaptureKit on macOS, Qt and XComposite on X11, and the screenshot portal on Wayland. |
 | `regionselector` | Highlights the frontmost window under the pointer and handles clicks and drags across monitors with different scale factors. |
-| `capturenotification` | Shows a temporary, non-activating thumbnail with edit, copy, save and dismiss actions. |
+| `capturenotification` | Shows a temporary, non-activating thumbnail with edit, copy, save and dismiss actions. Dragging offers a full-resolution PNG file and image data to the destination. |
 | `editor`, `annotations` | Editor window. Annotations are vectors applied to the image in order; undo keeps small pixel patches and replays from the original once they are evicted. |
 | `imageactions`, `textscan` | The editor and Library viewer share image actions and a selectable text overlay. A worker runs Windows OCR, Apple Vision or Tesseract on the displayed image. Word bounds stay in image pixels across zoom changes. |
 | `shortcuts` | Global hotkeys: `RegisterHotKey` and a low-level hook for `Win+S` (`platform/windows_shortcuts`), Carbon hotkeys on macOS, the GlobalShortcuts portal on Wayland, XCB grabs on X11. |

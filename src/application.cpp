@@ -401,6 +401,13 @@ void FreezeCutApplication::showNotification()
     if (!notification_) {
         notification_ = std::make_unique<CaptureNotification>();
         connect(notification_.get(), &QAbstractButton::clicked, this, &FreezeCutApplication::showEditor);
+        connect(notification_.get(), &CaptureNotification::dragRequested, this, [this] {
+            busy_ = true;
+            notification_->dragScreenshot(pendingImage_, previewCapture_.capturedAt);
+            busy_ = false;
+            if (std::exchange(exitAfterCapture_, false))
+                quitDesktop();
+        });
         connect(notification_.get(), &CaptureNotification::copyRequested, this, [this] {
             copyScreenshotToClipboard(pendingImage_);
             notification_->setCopied();

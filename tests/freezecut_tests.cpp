@@ -87,6 +87,7 @@ private slots:
     void regionSelection_data();
     void regionSelection();
     void notificationActions();
+    void notificationThumbnailDrag();
     void settingsValidation();
     void settingsDestinationKey();
     void settingsRoundTrip();
@@ -551,6 +552,37 @@ void FreezeCutTests::notificationActions()
     QCOMPARE(dismissed.count(), 1);
     QVERIFY(!notification.isVisible());
     QCOMPARE(edit.count(), 0);
+}
+
+void FreezeCutTests::notificationThumbnailDrag()
+{
+    CaptureNotification notification;
+    QSignalSpy edit(&notification, &QAbstractButton::clicked);
+    QSignalSpy drag(&notification, &CaptureNotification::dragRequested);
+    QImage image(640, 480, QImage::Format_RGB32);
+    image.fill(Qt::cyan);
+    notification.present(image, false);
+
+    const auto gesture = [&](QPoint start, int distance) {
+        const QPoint end = start + QPoint(distance, 0);
+        QTest::mousePress(&notification, Qt::LeftButton, {}, start);
+        QMouseEvent move(QEvent::MouseMove, end, notification.mapToGlobal(end),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&notification, &move);
+        QTest::mouseRelease(&notification, Qt::LeftButton, {}, end);
+    };
+    const int threshold = QApplication::startDragDistance();
+    gesture({60, 60}, threshold - 1);
+    QCOMPARE(edit.count(), 1);
+    QCOMPARE(drag.count(), 0);
+    gesture({60, 60}, threshold);
+    QCOMPARE(drag.count(), 1);
+    QCOMPARE(edit.count(), 1);
+    QVERIFY(notification.isVisible());
+    gesture({170, 36}, threshold);
+    QCOMPARE(drag.count(), 1);
+    QTest::mouseClick(&notification, Qt::LeftButton, {}, {60, 60});
+    QCOMPARE(edit.count(), 3);
 }
 
 void FreezeCutTests::settingsValidation()

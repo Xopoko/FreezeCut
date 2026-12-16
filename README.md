@@ -90,7 +90,7 @@ Choose **Capture Region** and move the pointer over the frozen screen.
 - **Drag and release** to capture exactly what was visible in the rectangle when the screen froze.
 - **Click where no window is highlighted** to capture the display under the pointer. Press `Esc` or right-click to cancel.
 
-FreezeCut copies the screenshot to the clipboard and shows a thumbnail for six seconds. Hover to keep it visible. Click the thumbnail to edit, or use **Copy**, **Save…** or **×** directly. The original stays in Library. In **Settings → Capture**, you can switch **Show notification after capture** and **Copy screenshots to clipboard** on or off independently.
+FreezeCut copies the screenshot to the clipboard and shows a thumbnail for six seconds. Hover to keep it visible. **Drag the thumbnail** into a chat or folder to share a full-resolution PNG. Click it to edit, or use **Copy**, **Save…** or **×** directly. The original stays in Library. In **Settings → Capture**, you can switch **Show notification after capture** and **Copy screenshots to clipboard** on or off independently.
 
 | In the editor | Keys |
 | --- | --- |
