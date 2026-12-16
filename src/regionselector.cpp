@@ -37,6 +37,8 @@
 
 namespace {
 
+using RegionSelector::Target;
+
 // The overlay sits on arbitrary screen content, so it keeps one dark treatment in both themes.
 const QColor backdrop(19, 19, 22);
 const QColor scrim(18, 18, 22, 138);
@@ -110,17 +112,23 @@ class Overlay;
 class Session final : public QObject
 {
 public:
-    explicit Session(RegionSelector::Completion done)
-        : QObject(QCoreApplication::instance()), done_(std::move(done)) {}
+    Session(const QList<CaptureWindow> &windows, RegionSelector::Completion done)
+        : QObject(QCoreApplication::instance()), windows_(windows), done_(std::move(done)) {}
 
     void show(const QList<CaptureFrame> &frames);
+    void hover(Overlay *overlay, const QPointF &position);
     void begin(Overlay *overlay, const QMouseEvent &event);
     void move(Overlay *overlay, const QMouseEvent &event);
     void end(Overlay *overlay, const QMouseEvent &event);
-    void finish(QImage image = {});
+    void finish(QImage image = {}, Target target = Target::Region);
 
-    QRectF selection() const { return dragging_ ? QRectF(anchor_, cursor_).normalized() : QRectF(); }
-    bool dragging() const { return dragging_; }
+    QRectF selection() const
+    {
+        if (dragging_)
+            return QRectF(anchor_, cursor_).normalized();
+        return highlighted_ ? highlighted_->bounds : QRectF();
+    }
+    bool pressed() const { return pressed_; }
 
 private:
     friend class Overlay;
@@ -138,13 +146,18 @@ private:
     QPointF cursorPoint(const Overlay *overlay, const QMouseEvent &event) const;
     void refreshOverlays();
     void dismissOverlays();
+    void complete(QImage image, Target target);
 
+    const QList<CaptureWindow> windows_;
+    const CaptureWindow *highlighted_ = nullptr;
     RegionSelector::Completion done_;
     QList<Overlay *> overlays_;
     QRectF desktop_;
     bool nativeCoordinates_ = false;
+    bool pressed_ = false;
     bool dragging_ = false;
     bool finished_ = false;
+    QPointF pressPosition_;
     QPointF anchor_;
     QPointF cursor_;
 };
@@ -161,7 +174,8 @@ public:
         setCursor(Qt::CrossCursor);
         setFocusPolicy(Qt::StrongFocus);
         setWindowTitle(QStringLiteral("FreezeCut — Select region"));
-        setAccessibleDescription(QStringLiteral("Drag to capture a region. Press Esc or right-click to cancel."));
+        setAccessibleDescription(QStringLiteral("Click a window to capture it or click the desktop for the screen. "
+                                                "Drag for a region. Press Esc or right-click to cancel."));
 
         cancel_ = new QPushButton(QStringLiteral("Cancel  ·  Esc"), this);
         cancel_->setAccessibleName(QStringLiteral("Cancel region selection"));
@@ -224,6 +238,8 @@ public:
         if (selection != selection_) {
             damage += outline(selection_, photo);
             damage += outline(selection, photo);
+            if (!dragging && selection.isEmpty() != selection_.isEmpty())
+                damage += instructions_;
         }
         if (badge != badge_ || measurement != measurement_) {
             if (!badge_.isEmpty())
@@ -251,6 +267,8 @@ public:
 protected:
     bool eventFilter(QObject *object, QEvent *event) override
     {
+        if (object == cancel_ && event->type() == QEvent::Enter)
+            session_->hover(nullptr, {});
         if (object == cancel_ && event->type() == QEvent::KeyPress
             && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
             session_->finish();
@@ -269,22 +287,24 @@ protected:
 
     void mouseMoveEvent(QMouseEvent *event) override
     {
-        if (session_->dragging()) {
+        if (session_->pressed()) {
             session_->move(this, *event);
             return;
         }
+        session_->hover(this, event->position());
         moveGuides(viewport().contains(event->position()) ? event->position() : QPointF(-1, -1));
     }
 
     void leaveEvent(QEvent *event) override
     {
+        session_->hover(nullptr, {});
         moveGuides(QPointF(-1, -1));
         QWidget::leaveEvent(event);
     }
 
     void mouseReleaseEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton && session_->dragging())
+        if (event->button() == Qt::LeftButton && session_->pressed())
             session_->end(this, *event);
     }
 
@@ -329,16 +349,13 @@ protected:
         painter.fillRect(photo, scrim);
         painter.restore();
 
-        if (!dragging_) {
-            drawGuides(painter, photo);
-            drawInstructions(painter);
-        } else if (!visible_.isEmpty()) {
+        if (!visible_.isEmpty()) {
             painter.save();
             painter.setClipRect(photo);
             painter.setRenderHint(QPainter::Antialiasing);
             painter.setPen(QPen(QColor(16, 16, 20, 210), 3));
             painter.drawRect(selection_);
-            painter.setPen(QPen(accent, 1));
+            painter.setPen(QPen(accent, dragging_ ? 1 : 2));
             painter.drawRect(selection_);
             const qreal corner = std::min({14.0, selection_.width() / 4, selection_.height() / 4});
             if (corner >= 3)
@@ -347,6 +364,10 @@ protected:
 
             if (!badge_.isEmpty())
                 drawMeasurement(painter);
+        }
+        if (!dragging_) {
+            drawGuides(painter, photo);
+            drawInstructions(painter);
         }
     }
 
@@ -400,7 +421,8 @@ private:
 
     void layoutInstructions()
     {
-        const int titleWidth = QFontMetrics(instructionFont_).horizontalAdvance(instructionText_);
+        const QFontMetrics metrics(instructionFont_);
+        const int titleWidth = std::max(metrics.horizontalAdvance(windowHint_), metrics.horizontalAdvance(screenHint_));
         const int cancelWidth = cancel_->sizeHint().width();
         const int fullWidth = instructionInset + iconSize + iconSpacing + titleWidth
             + instructionInset + 1 + actionSpacing + cancelWidth + panelPadding;
@@ -433,8 +455,7 @@ private:
             painter.setPen(panelText);
             painter.setFont(instructionFont_);
             const QFontMetrics metrics(instructionFont_);
-            const QString title = metrics.horizontalAdvance(instructionText_) <= titleWidth
-                ? instructionText_ : QStringLiteral("Drag");
+            const QString title = visible_.isEmpty() ? screenHint_ : windowHint_;
             const QString text = metrics.elidedText(title, Qt::ElideRight, titleWidth);
             painter.drawText(QRectF(titleLeft, area.top(), titleWidth, area.height()), Qt::AlignVCenter, text);
         }
@@ -522,7 +543,8 @@ private:
     const QImage image_;
     const QRectF layout_;
     const bool fit_;
-    const QString instructionText_ = QStringLiteral("Drag to capture a region");
+    const QString windowHint_ = QStringLiteral("Click to capture this window  ·  Drag for a region");
+    const QString screenHint_ = QStringLiteral("Click to capture the screen  ·  Drag for a region");
     const QFont instructionFont_ = theme::font(13, theme::Weight::Semibold);
     QRect instructions_;
     QPointF hover_{-1, -1};
@@ -579,21 +601,53 @@ void Session::show(const QList<CaptureFrame> &frames)
     active->raise();
     active->activateWindow();
     active->setFocus(Qt::ActiveWindowFocusReason);
+    hover(active, active->mapFromGlobal(QCursor::pos()));
+}
+
+void Session::hover(Overlay *overlay, const QPointF &position)
+{
+    if (finished_ || pressed_)
+        return;
+
+    const CaptureWindow *hit = nullptr;
+    if (overlay && overlay->viewport().contains(position)) {
+        const auto point = mapPoint(position, overlay->viewport(), overlay->layout());
+        for (const auto &window : windows_) {
+            const auto &bounds = window.bounds;
+            if (point.x() >= bounds.left() && point.x() < bounds.right()
+                && point.y() >= bounds.top() && point.y() < bounds.bottom()) {
+                hit = &window;
+                break;
+            }
+        }
+    }
+    if (hit != highlighted_) {
+        highlighted_ = hit;
+        refreshOverlays();
+    }
 }
 
 void Session::begin(Overlay *overlay, const QMouseEvent &event)
 {
-    if (finished_ || dragging_ || !overlay->viewport().contains(event.position()))
+    if (finished_ || pressed_ || !overlay->viewport().contains(event.position()))
         return;
 
+    hover(overlay, event.position());
+    pressed_ = true;
+    pressPosition_ = event.globalPosition();
     anchor_ = cursorPoint(overlay, event);
     cursor_ = anchor_;
-    dragging_ = true;
-    refreshOverlays();
 }
 
 void Session::move(Overlay *overlay, const QMouseEvent &event)
 {
+    // Ignore small pointer jitter, but never turn a drag back into a click.
+    if (!dragging_) {
+        if ((event.globalPosition() - pressPosition_).manhattanLength() < 3)
+            return;
+        dragging_ = true;
+        highlighted_ = nullptr;
+    }
     const QPointF cursor = cursorPoint(overlay, event);
     if (cursor != cursor_) {
         cursor_ = cursor;
@@ -603,7 +657,15 @@ void Session::move(Overlay *overlay, const QMouseEvent &event)
 
 void Session::end(Overlay *overlay, const QMouseEvent &event)
 {
-    cursor_ = cursorPoint(overlay, event);
+    move(overlay, event);
+    pressed_ = false;
+    if (!dragging_) {
+        if (highlighted_)
+            finish({}, Target::Window);
+        else
+            finish(overlay->image(), Target::Screen);
+        return;
+    }
     QImage image = cropImage();
     if (!image.isNull()) {
         finish(std::move(image));
@@ -611,26 +673,39 @@ void Session::end(Overlay *overlay, const QMouseEvent &event)
     }
 
     dragging_ = false;
+    hover(overlay, event.position());
     refreshOverlays();
 }
 
-void Session::finish(QImage image)
+void Session::finish(QImage image, Target target)
 {
     if (finished_)
         return;
 
     finished_ = true;
+    pressed_ = false;
     dragging_ = false;
-    if (image.isNull())
-        dismissOverlays();
-
-    // Finish handling the mouse release before handing focus to the editor.
-    QTimer::singleShot(0, this, [this, image = std::move(image)]() mutable {
-        auto done = std::move(done_);
-        done(std::move(image), [this] { dismissOverlays(); });
-        dismissOverlays();
-        deleteLater();
+    dismissOverlays();
+    QTimer::singleShot(0, this, [this, image = std::move(image), target]() mutable {
+        if (target != Target::Window) {
+            complete(std::move(image), target);
+            return;
+        }
+        // Never substitute the desktop for an unavailable or protected window.
+        QTimer::singleShot(5000, this, [this] { complete({}, Target::Window); });
+        highlighted_->capture([session = QPointer<Session>(this)](QImage pixels) {
+            if (session)
+                session->complete(std::move(pixels), Target::Window);
+        });
     });
+}
+
+void Session::complete(QImage image, Target target)
+{
+    if (auto done = std::exchange(done_, {})) {
+        done(std::move(image), target);
+        deleteLater();
+    }
 }
 
 void Session::dismissOverlays()
@@ -669,7 +744,7 @@ void Session::refreshOverlays()
     const auto current = std::find_if(overlays_.cbegin(), overlays_.cend(), [this](const Overlay *item) {
         return item->layout().contains(cursor_);
     });
-    const QSize pixels = area.isEmpty() ? QSize() : outputSize();
+    const QSize pixels = !dragging_ || area.isEmpty() ? QSize() : outputSize();
     const QString measurement = pixels.isEmpty()
         ? QString() : QStringLiteral("%1 × %2 px").arg(pixels.width()).arg(pixels.height());
 
@@ -751,8 +826,8 @@ QImage Session::cropImage() const
 
 } // namespace
 
-void RegionSelector::start(const QList<CaptureFrame> &frames, Completion done)
+void RegionSelector::start(const QList<CaptureFrame> &frames, const QList<CaptureWindow> &windows, Completion done)
 {
     if (done)
-        (new Session(std::move(done)))->show(frames);
+        (new Session(windows, std::move(done)))->show(frames);
 }

@@ -66,6 +66,7 @@ parts:
       - libwayland-dev
       - libx11-dev
       - libx11-xcb-dev
+      - libxcb-composite0-dev
       - libxcb-cursor-dev
       - libxcb-icccm4-dev
       - libxcb-image0-dev
@@ -101,6 +102,7 @@ parts:
       - libwayland-cursor0
       - libwayland-egl1
       - libx11-xcb1
+      - libxcb-composite0
       - libxcb-cursor0
       - libxcb-icccm4
       - libxcb-image0

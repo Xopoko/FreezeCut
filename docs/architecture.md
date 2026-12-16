@@ -7,9 +7,10 @@ Everything except `main.cpp` is built into the `freezecut_core` static library, 
 | Module | Role |
 | --- | --- |
 | `main.cpp`, `singleinstance` | Parses the command line and routes window activation to the running desktop instance. Capture commands can run independently. |
-| `application` | Owns the windows, tray, shortcuts, library client and hosted library. Runs a capture from request to editor. |
-| `capture` | Grabs screens. Uses GDI on Windows, ScreenCaptureKit on macOS (`platform/macos_capture.mm`), the screenshot portal on Wayland and Qt elsewhere. |
-| `regionselector` | Shows the frozen frames full-screen and crops the selection, including across monitors with different scale factors. |
+| `application` | Owns the windows, tray, shortcuts, library client and hosted library. Keeps the latest capture available for editing. |
+| `capture` | Grabs screens and lists available windows. Uses GDI and PrintWindow on Windows, ScreenCaptureKit on macOS, Qt and XComposite on X11, and the screenshot portal on Wayland. |
+| `regionselector` | Highlights the frontmost window under the pointer and handles clicks and drags across monitors with different scale factors. |
+| `capturenotification` | Shows a temporary, non-activating thumbnail with edit, copy, save and dismiss actions. |
 | `editor`, `annotations` | Editor window. Annotations are vectors applied to the image in order; undo keeps small pixel patches and replays from the original once they are evicted. |
 | `imageactions`, `textscan` | The editor and Library viewer share image actions and a selectable text overlay. A worker runs Windows OCR, Apple Vision or Tesseract on the displayed image. Word bounds stay in image pixels across zoom changes. |
 | `shortcuts` | Global hotkeys: `RegisterHotKey` and a low-level hook for `Win+S` (`platform/windows_shortcuts`), Carbon hotkeys on macOS, the GlobalShortcuts portal on Wayland, XCB grabs on X11. |
@@ -39,9 +40,9 @@ Platform code sits behind `Q_OS_…` checks next to the feature it serves, or in
 
 ## Capturing
 
-`FreezeCutApplication::beginCapture` hides FreezeCut's windows, waits for the compositor where needed, and asks `ScreenCapture` for frames. A full capture goes straight to the editor. A region capture goes through `RegionSelector` first. Every successful capture is saved in `~/.frameline/history` as soon as it reaches the editor. The Library reads that folder directly and can also show captures from older libraries hosted on this computer. Local history keeps the original capture. If uploads are enabled, the edited pixels are queued when the editor is closed or replaced.
+`FreezeCutApplication::beginCapture` hides FreezeCut's windows, waits for the compositor where needed, and asks `ScreenCapture` for frames. For region capture, `RegionSelector` also receives window bounds in stacking order. A drag crops the frozen frames. A click outside a target returns the clicked frame. A click on a window requests its pixels directly from the platform and reports an error if the window is unavailable. Window captures use the existing `region` library type for compatibility with shared servers.
 
-`freezecut capture … --no-preview` also saves local history. It queues the original immediately when uploads are enabled.
+Every successful capture goes to `~/.frameline/history` before the notification appears. Library reads that folder directly and can also show captures from older libraries hosted on this computer. Clicking the notification opens the pending image in the editor. Dismissing the notification leaves the image available through **Open FreezeCut** while the tray app runs. With uploads enabled, closing the editor, replacing a capture or quitting queues the latest version. Disabling notifications or using `freezecut capture … --no-preview` queues the original immediately.
 
 ## Library queue
 

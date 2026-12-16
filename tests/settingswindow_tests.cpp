@@ -42,7 +42,7 @@ void SettingsWindowTests::captureOptionsPersist()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const AppSettings defaults = loadSettings(directory.path());
-    QVERIFY(defaults.showEditorAfterCapture && defaults.autoCopyScreenshot);
+    QVERIFY(defaults.showCaptureNotification && defaults.autoCopyScreenshot);
 
     QFile legacy(directory.filePath(QStringLiteral("settings.json")));
     QVERIFY(legacy.open(QIODevice::WriteOnly));
@@ -54,7 +54,7 @@ void SettingsWindowTests::captureOptionsPersist()
     const auto loaded = loadSettings(directory.path(), &loadError);
     QVERIFY2(loadError.isEmpty(), qPrintable(loadError));
     SettingsWindow window(loaded);
-    auto *preview = window.findChild<Toggle *>(QStringLiteral("showEditorAfterCapture"));
+    auto *preview = window.findChild<Toggle *>(QStringLiteral("showCaptureNotification"));
     auto *copy = window.findChild<Toggle *>(QStringLiteral("autoCopyScreenshot"));
     auto *save = buttonWithText(window, QStringLiteral("Save"));
     QVERIFY(preview && copy && save);
@@ -72,7 +72,7 @@ void SettingsWindowTests::captureOptionsPersist()
     QCOMPARE(window.result(), int(QDialog::Accepted));
 
     SettingsWindow reopened(loadSettings(directory.path()));
-    preview = reopened.findChild<Toggle *>(QStringLiteral("showEditorAfterCapture"));
+    preview = reopened.findChild<Toggle *>(QStringLiteral("showCaptureNotification"));
     copy = reopened.findChild<Toggle *>(QStringLiteral("autoCopyScreenshot"));
     QVERIFY(preview && !preview->isChecked());
     QVERIFY(copy && copy->isChecked());
@@ -105,7 +105,7 @@ void SettingsWindowTests::localStoreSettingsKeepExistingConnections()
 
     SettingsWindow window(active);
     QVERIFY(!window.findChild<Segmented *>(QStringLiteral("libraryConnection")));
-    auto *preview = window.findChild<Toggle *>(QStringLiteral("showEditorAfterCapture"));
+    auto *preview = window.findChild<Toggle *>(QStringLiteral("showCaptureNotification"));
     auto *save = buttonWithText(window, QStringLiteral("Save"));
     QVERIFY(preview && save);
     connect(&window, &SettingsWindow::saveRequested, this, [&](const AppSettings &settings, bool) {
@@ -115,7 +115,7 @@ void SettingsWindowTests::localStoreSettingsKeepExistingConnections()
     preview->click();
     save->click();
     QCOMPARE(window.result(), int(QDialog::Accepted));
-    existing.showEditorAfterCapture = false;
+    existing.showCaptureNotification = false;
     QVERIFY(loadSettings(directory.path(), &error) == existing);
     QVERIFY(error.isEmpty());
 

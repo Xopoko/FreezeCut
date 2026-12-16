@@ -1,5 +1,6 @@
 #include "application.h"
 
+#include "capturenotification.h"
 #include "libraryclient.h"
 #include "libraryserver.h"
 #include "librarywindow.h"
@@ -117,19 +118,15 @@ FreezeCutApplication::FreezeCutApplication(LaunchOptions options)
         flushLibrary();
     });
     connect(qApp, &QApplication::lastWindowClosed, this, [this] {
-        QTimer::singleShot(0, this, [this] {
-            if (!tray_.isVisible() && !busy_ && !settingsWindow_ && !welcome_
-                && (!editor_ || !editor_->isVisible()) && (!library_ || !library_->isVisible())
-                && (isDesktop() || previewOpened_))
-                exitAfterLibrarySync();
-        });
+        QTimer::singleShot(0, this, &FreezeCutApplication::exitIfIdle);
     });
     connect(&shortcuts_, &GlobalShortcuts::captureRequested, this, [this](bool region) { beginCapture(region); });
     connect(&shortcuts_, &GlobalShortcuts::statusChanged, this, &FreezeCutApplication::refreshShortcuts);
     connect(&capture_, &ScreenCapture::failed, this, &FreezeCutApplication::failCapture);
     connect(&capture_, &ScreenCapture::portalPermissionRequired, this, &FreezeCutApplication::requestPortalPermission);
     connect(&capture_, &ScreenCapture::cancelled, this, [this] { finishCapture({}); });
-    connect(&capture_, &ScreenCapture::captured, this, [this](const QList<CaptureFrame> &frames) {
+    connect(&capture_, &ScreenCapture::captured, this,
+            [this](const QList<CaptureFrame> &frames, const QList<CaptureWindow> &windows) {
         if (std::exchange(portalAuthorizing_, false)) {
             editor_->hide();
             captureAfterHiding(true);
@@ -144,8 +141,13 @@ FreezeCutApplication::FreezeCutApplication(LaunchOptions options)
             finishCapture(frames.isEmpty() ? QImage{} : frames.first().image);
             return;
         }
-        RegionSelector::start(frames, [this](QImage image, const std::function<void()> &dismiss) {
-            finishCapture(std::move(image), dismiss);
+        RegionSelector::start(frames, windows, [this](QImage image, RegionSelector::Target target) {
+            if (target == RegionSelector::Target::Window && image.isNull()) {
+                failCapture(QStringLiteral("Could not capture that window. Try again or drag to select a region."));
+                return;
+            }
+            region_ = target != RegionSelector::Target::Screen;
+            finishCapture(std::move(image));
         });
     });
 }
@@ -165,8 +167,8 @@ bool FreezeCutApplication::isDesktop() const
 
 void FreezeCutApplication::start()
 {
-    // The capture overlay can briefly be the last visible window. Closing the final editor
-    // should also give the Library time to save the capture.
+    // The overlay closes before the notification or editor opens. Wait for pending
+    // Library writes before quitting a standalone capture.
     QApplication::setQuitOnLastWindowClosed(false);
     if (isDesktop()) {
         Autostart::refreshAtStartup();
@@ -385,9 +387,51 @@ void FreezeCutApplication::showEditor()
     if (busy_ || quitting_) {
         return;
     }
+    if (notification_)
+        notification_->hide();
+    if (!pendingImage_.isNull())
+        editor().setCapture(std::exchange(pendingImage_, {}));
     bringToFront(editor());
     if (isDesktop())
         startShortcuts();
+}
+
+void FreezeCutApplication::showNotification()
+{
+    if (!notification_) {
+        notification_ = std::make_unique<CaptureNotification>();
+        connect(notification_.get(), &QAbstractButton::clicked, this, &FreezeCutApplication::showEditor);
+        connect(notification_.get(), &CaptureNotification::copyRequested, this, [this] {
+            copyScreenshotToClipboard(pendingImage_);
+            notification_->setCopied();
+        });
+        connect(notification_.get(), &CaptureNotification::saveRequested, this, [this] {
+            busy_ = true;
+            notification_->hide();
+            const bool saved = saveImageAs(nullptr, pendingImage_, previewCapture_.capturedAt);
+            busy_ = false;
+            if (saved)
+                exitIfIdle();
+            else
+                showNotification();
+            if (std::exchange(exitAfterCapture_, false))
+                quitDesktop();
+        });
+        connect(notification_.get(), &CaptureNotification::dismissed, this, [this] {
+            QTimer::singleShot(0, this, &FreezeCutApplication::exitIfIdle);
+        });
+    }
+    notification_->present(pendingImage_, settings_.autoCopyScreenshot);
+}
+
+void FreezeCutApplication::exitIfIdle()
+{
+    if (!tray_.isVisible() && !busy_ && !quitting_ && !settingsWindow_ && !welcome_
+        && (!notification_ || !notification_->isVisible()) && (!editor_ || !editor_->isVisible())
+        && (!library_ || !library_->isVisible()) && (isDesktop() || previewOpened_)) {
+        archivePreview();
+        exitAfterLibrarySync();
+    }
 }
 
 void FreezeCutApplication::showLibrary()
@@ -596,6 +640,7 @@ void FreezeCutApplication::beginCapture(bool region, bool fromTrayMenu)
         && qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(u':').contains(QStringLiteral("GNOME"), Qt::CaseInsensitive);
 #endif
     restoreEditor_ = leavingWelcome || (editor_ && editor_->isVisible());
+    restoreNotification_ = notification_ && notification_->isVisible();
     restoreLibrary_ = library_ && library_->isVisible() && !library_->isMinimized();
     if (editor_ && editor_->hasUnsavedChanges()) {
         bringToFront(*editor_);
@@ -609,7 +654,9 @@ void FreezeCutApplication::beginCapture(bool region, bool fromTrayMenu)
     }
 
     const bool surfaceWasVisible = leavingWelcome || fromTrayMenu || (trayMenu_ && trayMenu_->isVisible())
-        || restoreLibrary_ || (editor_ && editor_->isVisible() && !editor_->isMinimized());
+        || restoreNotification_ || restoreLibrary_ || (editor_ && editor_->isVisible() && !editor_->isMinimized());
+    if (notification_)
+        notification_->hide();
     if (editor_) {
         editor_->hide();
     }
@@ -652,7 +699,7 @@ void FreezeCutApplication::captureAfterHiding(bool surfaceWasVisible)
 #endif
 }
 
-void FreezeCutApplication::finishCapture(QImage image, const std::function<void()> &dismissSelection)
+void FreezeCutApplication::finishCapture(QImage image)
 {
     busy_ = false;
     portalAuthorizing_ = false;
@@ -669,26 +716,17 @@ void FreezeCutApplication::finishCapture(QImage image, const std::function<void(
         return;
     }
 
-    const bool showPreview = options_.preview && settings_.showEditorAfterCapture;
-    if (!showPreview && dismissSelection)
-        dismissSelection();
-
+    const bool notify = options_.preview && settings_.showCaptureNotification;
+    image.setDevicePixelRatio(1);
     const QString kind = region_ ? QStringLiteral("region") : QStringLiteral("full");
     const QDateTime capturedAt = QDateTime::currentDateTimeUtc();
     const QString historyId = history_->enqueue(image, kind, capturedAt);
     archivePreview();
-    if (showPreview) {
-        restoreEditor_ = false;
-        restoreLibrary_ = false;
-        image.setDevicePixelRatio(1);
-        editor().setCapture(image);
-        previewCapture_ = {kind, capturedAt, historyId};
-        previewOpened_ = true;
-        // The selection still owns the foreground when the editor is first shown.
-        showEditor();
-        if (dismissSelection)
-            dismissSelection();
-    }
+    restoreEditor_ = false;
+    restoreNotification_ = false;
+    if (editor_)
+        editor_->setCapture({});
+    pendingImage_ = {};
     if (settings_.autoCopyScreenshot)
         copyScreenshotToClipboard(image);
 
@@ -703,14 +741,13 @@ void FreezeCutApplication::finishCapture(QImage image, const std::function<void(
         options_.output.clear();
     }
 
-    if (!showPreview) {
+    if (isDesktop())
+        startShortcuts();
+    if (!notify) {
         libraryClient_->enqueue(std::move(image), kind, capturedAt, historyId);
         if (isDesktop()) {
-            if (editor_)
-                editor_->setCapture({});
-            if (tray_.isVisible())
-                restoreEditor_ = false;
             restoreWindows();
+            exitIfIdle();
             if (shouldQuit)
                 quitDesktop();
         } else {
@@ -718,6 +755,12 @@ void FreezeCutApplication::finishCapture(QImage image, const std::function<void(
         }
         return;
     }
+
+    restoreLibrary_ = false;
+    pendingImage_ = std::move(image);
+    previewCapture_ = {kind, capturedAt, historyId};
+    previewOpened_ = true;
+    showNotification();
 
     if (!outputError.isEmpty()) {
         QMessageBox dialog(QMessageBox::Warning, QStringLiteral("Could not save screenshot"), outputError,
@@ -737,7 +780,7 @@ void FreezeCutApplication::failCapture(const QString &message)
     const bool shouldQuit = std::exchange(exitAfterCapture_, false);
     if (!isDesktop() && !previewOpened_) {
         QTextStream(stderr) << message << Qt::endl;
-        if (options_.preview && settings_.showEditorAfterCapture) {
+        if (options_.preview && settings_.showCaptureNotification) {
             QMessageBox::warning(nullptr, QStringLiteral("FreezeCut"), message);
         }
         exitCode_ = 1;
@@ -746,8 +789,8 @@ void FreezeCutApplication::failCapture(const QString &message)
     }
 
     restoreWindows();
-    showEditor();
-    QMessageBox::warning(editor_.get(), QStringLiteral("Capture Failed"), message);
+    QMessageBox::warning(editor_ && editor_->isVisible() ? editor_.get() : nullptr,
+                         QStringLiteral("Capture Failed"), message);
     if (shouldQuit) {
         quitDesktop();
     }
@@ -791,6 +834,8 @@ void FreezeCutApplication::requestPortalPermission(const QString &message)
 
 void FreezeCutApplication::restoreWindows()
 {
+    if (std::exchange(restoreNotification_, false))
+        showNotification();
     if (std::exchange(restoreEditor_, false)) {
         showEditor();
     }
@@ -805,7 +850,9 @@ void FreezeCutApplication::archivePreview()
         return;
     }
     const auto capture = std::exchange(previewCapture_, {});
-    if (editor_) {
+    if (!pendingImage_.isNull()) {
+        libraryClient_->enqueue(pendingImage_, capture.kind, capture.capturedAt, capture.id);
+    } else if (editor_) {
         libraryClient_->enqueue(editor_->currentImage(), capture.kind, capture.capturedAt, capture.id);
     }
 }

@@ -61,6 +61,8 @@ add_library(freezecut_core STATIC
     src/application.h
     src/capture.cpp
     src/capture.h
+    src/capturenotification.cpp
+    src/capturenotification.h
     src/controls.cpp
     src/controls.h
     src/editor.cpp
@@ -107,6 +109,7 @@ target_link_libraries(freezecut_core PUBLIC Qt6::Widgets PRIVATE Qt6::Network Qt
 
 if(WIN32)
     target_sources(freezecut_core PRIVATE
+        src/platform/windows_capture.cpp
         src/platform/windows_textscan.cpp
         src/platform/reducedmotion.cpp src/platform/windows_shortcuts.cpp src/platform/windows_shortcuts.h)
     target_link_libraries(freezecut_core PRIVATE user32 shell32 gdi32 dwmapi ws2_32 iphlpapi windowsapp)
@@ -148,10 +151,13 @@ elseif(APPLE)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)
     find_package(X11 REQUIRED COMPONENTS xcb)
+    find_library(XCB_COMPOSITE_LIBRARY xcb-composite REQUIRED)
+    find_library(XCB_SHAPE_LIBRARY xcb-shape REQUIRED)
     target_sources(freezecut_core PRIVATE
+        src/platform/x11_capture.cpp
         src/platform/linux_textscan.cpp
         src/platform/reducedmotion.cpp src/platform/portal_request.cpp src/platform/portal_request.h)
-    target_link_libraries(freezecut_core PRIVATE Qt6::DBus X11::xcb)
+    target_link_libraries(freezecut_core PRIVATE Qt6::DBus X11::xcb ${XCB_COMPOSITE_LIBRARY} ${XCB_SHAPE_LIBRARY})
 else()
     message(FATAL_ERROR "FreezeCut supports Windows, macOS and Linux.")
 endif()

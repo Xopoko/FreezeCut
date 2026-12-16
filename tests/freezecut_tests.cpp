@@ -1,4 +1,6 @@
 #include "annotations.h"
+#include "application.h"
+#include "capturenotification.h"
 #include "controls.h"
 #include "editor.h"
 #include "imageactions.h"
@@ -33,8 +35,7 @@
 
 #if defined(Q_OS_WIN)
 #include "platform/windows_shortcuts.h"
-#elif defined(Q_OS_LINUX)
-#include "application.h"
+
 #endif
 
 namespace {
@@ -83,7 +84,9 @@ private slots:
     void scanTextDrag();
     void scanTextLifecycle();
     void pngExport();
-    void regionSelectionHandsOffBeforeDismiss();
+    void regionSelection_data();
+    void regionSelection();
+    void notificationActions();
     void settingsValidation();
     void settingsDestinationKey();
     void settingsRoundTrip();
@@ -99,7 +102,7 @@ private slots:
 #endif
 #if defined(Q_OS_WIN)
     void windowsRegionKey();
-#elif defined(Q_OS_LINUX)
+#elif !defined(FREEZECUT_MAC_APP_STORE)
     void captureCopiesImageToClipboard();
 #endif
 };
@@ -435,57 +438,119 @@ void FreezeCutTests::pngExport()
              "Exporting a premultiplied image must preserve straight-alpha pixels.");
 }
 
-void FreezeCutTests::regionSelectionHandsOffBeforeDismiss()
+void FreezeCutTests::regionSelection_data()
 {
+    QTest::addColumn<QPoint>("start");
+    QTest::addColumn<QPoint>("offset");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("top window with jitter") << QPoint(320, 200) << QPoint(1, 1) << QStringLiteral("front");
+    QTest::newRow("partially covered window") << QPoint(200, 200) << QPoint() << QStringLiteral("back");
+    QTest::newRow("desktop") << QPoint(675, 200) << QPoint() << QStringLiteral("screen");
+    QTest::newRow("reverse drag on window") << QPoint(320, 200) << QPoint(-100, 50) << QStringLiteral("region");
+    QTest::newRow("window disappeared") << QPoint(320, 200) << QPoint() << QStringLiteral("failed");
+    QTest::newRow("cancel") << QPoint(320, 200) << QPoint() << QStringLiteral("cancel");
+}
+
+void FreezeCutTests::regionSelection()
+{
+    QFETCH(QPoint, start);
+    QFETCH(QPoint, offset);
+    QFETCH(QString, expected);
+    using RegionSelector::Target;
     const bool quitOnClose = QApplication::quitOnLastWindowClosed();
     QApplication::setQuitOnLastWindowClosed(false);
     const auto restore = qScopeGuard([quitOnClose] { QApplication::setQuitOnLastWindowClosed(quitOnClose); });
 
-    struct Selection {
-        QPointer<QWidget> overlay;
+    struct Result {
+        int reads = 0;
+        int completions = 0;
         QImage image;
-        bool completed = false;
-        bool visibleDuringHandoff = false;
-        bool hiddenAfterDismiss = false;
+        Target target = Target::Region;
     };
-    const auto selection = std::make_shared<Selection>();
+    const auto result = std::make_shared<Result>();
     QImage frame(160, 100, QImage::Format_RGB32);
     frame.fill(Qt::blue);
-    RegionSelector::start({CaptureFrame{frame, nullptr}}, [selection](QImage image, const auto &dismiss) {
-        selection->visibleDuringHandoff = selection->overlay && selection->overlay->isVisible();
-        dismiss();
-        selection->hiddenAfterDismiss = !selection->overlay || !selection->overlay->isVisible();
-        selection->image = std::move(image);
-        selection->completed = true;
+    const auto window = [&](QRect bounds, QColor color) {
+        return CaptureWindow{bounds, [=](auto done) {
+            ++result->reads;
+            QImage pixels(bounds.size() * 2, QImage::Format_RGB32);
+            pixels.fill(color);
+            done(expected == QStringLiteral("failed") ? QImage() : pixels);
+        }};
+    };
+    RegionSelector::start({{frame, nullptr}},
+                          {window({50, 20, 50, 40}, Qt::red), window({30, 30, 90, 60}, Qt::green)},
+                          [result](QImage image, Target target) {
+        ++result->completions;
+        result->image = std::move(image);
+        result->target = target;
     });
-    for (auto *window : QApplication::topLevelWidgets()) {
-        if (window->isVisible() && window->windowTitle() == QStringLiteral("FreezeCut — Select region")) {
-            selection->overlay = window;
-            break;
-        }
+    QPointer<QWidget> overlay;
+    for (auto *widget : QApplication::topLevelWidgets()) {
+        if (widget->isVisible() && widget->windowTitle() == QStringLiteral("FreezeCut — Select region"))
+            overlay = widget;
     }
-    const auto &overlay = selection->overlay;
     QVERIFY(overlay);
     const auto close = qScopeGuard([&overlay] {
         if (overlay && overlay->isVisible())
             overlay->close();
     });
     overlay->resize(800, 500);
-    const QPoint center = overlay->rect().center();
-    const QPoint start = center - QPoint(36, 24);
-    const QPoint end = center + QPoint(36, 24);
-    QMouseEvent press(QEvent::MouseButtonPress, start, overlay->mapToGlobal(start),
-                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    QMouseEvent release(QEvent::MouseButtonRelease, end, overlay->mapToGlobal(end),
-                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
-    QCoreApplication::sendEvent(overlay, &press);
-    QCoreApplication::sendEvent(overlay, &release);
+    if (expected == QStringLiteral("front")) {
+        QMouseEvent move(QEvent::MouseMove, start, overlay->mapToGlobal(start),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(overlay, &move);
+        const auto view = overlay->grab().toImage();
+        QCOMPARE(view.pixelColor(QPoint(400, 240) * view.devicePixelRatio()), QColor(Qt::blue));
+        QVERIFY(view.pixelColor(QPoint(210, 240) * view.devicePixelRatio()) != QColor(Qt::blue));
+    }
+    QTest::mousePress(overlay, Qt::LeftButton, {}, start);
+    if (expected == QStringLiteral("cancel"))
+        QTest::keyClick(overlay, Qt::Key_Escape);
+    else
+        QTest::mouseRelease(overlay, Qt::LeftButton, {}, start + offset);
 
-    QTRY_VERIFY_WITH_TIMEOUT(selection->completed, 1000);
-    QVERIFY(selection->visibleDuringHandoff);
-    QVERIFY(selection->hiddenAfterDismiss);
-    QVERIFY(!selection->image.isNull());
-    QCOMPARE(selection->image.pixelColor(0, 0), QColor(Qt::blue));
+    QTRY_COMPARE_WITH_TIMEOUT(result->completions, 1, 1000);
+    QVERIFY(!overlay || !overlay->isVisible());
+    if (expected == QStringLiteral("region")) {
+        QCOMPARE(result->target, Target::Region);
+        QCOMPARE(result->image, frame.copy(44, 40, 20, 10));
+    } else if (expected == QStringLiteral("screen")) {
+        QCOMPARE(result->target, Target::Screen);
+        QCOMPARE(result->image, frame);
+    } else if (expected == QStringLiteral("cancel")) {
+        QVERIFY(result->image.isNull());
+    } else {
+        QCOMPARE(result->target, Target::Window);
+        if (expected == QStringLiteral("failed")) {
+            QVERIFY(result->image.isNull());
+        } else {
+            const bool front = expected == QStringLiteral("front");
+            QCOMPARE(result->image.size(), front ? QSize(100, 80) : QSize(180, 120));
+            QCOMPARE(result->image.pixelColor(0, 0), QColor(front ? Qt::red : Qt::green));
+        }
+    }
+    QCOMPARE(result->reads, result->target == Target::Window ? 1 : 0);
+}
+
+void FreezeCutTests::notificationActions()
+{
+    CaptureNotification notification;
+    QSignalSpy edit(&notification, &QAbstractButton::clicked);
+    QSignalSpy save(&notification, &CaptureNotification::saveRequested);
+    QSignalSpy dismissed(&notification, &CaptureNotification::dismissed);
+    QImage image(140, 80, QImage::Format_RGB32);
+    image.fill(Qt::cyan);
+    notification.present(image, false);
+    auto *saveButton = buttonWithText(notification, QStringLiteral("Save…"));
+    auto *closeButton = buttonWithText(notification, QStringLiteral("Dismiss"));
+    QVERIFY(saveButton && closeButton);
+    QTest::mouseClick(saveButton, Qt::LeftButton);
+    QCOMPARE(save.count(), 1);
+    QTest::mouseClick(closeButton, Qt::LeftButton);
+    QCOMPARE(dismissed.count(), 1);
+    QVERIFY(!notification.isVisible());
+    QCOMPARE(edit.count(), 0);
 }
 
 void FreezeCutTests::settingsValidation()
@@ -811,7 +876,7 @@ void FreezeCutTests::windowsRegionKey()
     QVERIFY2(heldAtStart.onS(true, true) == Decision::Pass && heldAtStart.onS(false, true) == Decision::Pass,
              "A key held while starting the hook must finish without interception.");
 }
-#elif defined(Q_OS_LINUX)
+#elif !defined(FREEZECUT_MAC_APP_STORE)
 void FreezeCutTests::captureCopiesImageToClipboard()
 {
     if (QApplication::platformName() != QStringLiteral("offscreen") || ScreenCapture::usesScreenshotPortal())
@@ -842,7 +907,7 @@ void FreezeCutTests::captureCopiesImageToClipboard()
         if (!enabled) {
             AppSettings settings;
             settings.autoCopyScreenshot = false;
-            settings.showEditorAfterCapture = false;
+            settings.showCaptureNotification = false;
             QString error;
             QVERIFY2(saveSettings(settings, defaultSettingsDirectory(), &error), qPrintable(error));
         }
@@ -854,14 +919,20 @@ void FreezeCutTests::captureCopiesImageToClipboard()
         FreezeCutApplication application({LaunchOptions::Mode::Full, path});
         application.start();
         QTRY_VERIFY(QFileInfo::exists(path));
-        bool editorVisible = false;
-        for (const auto *window : QApplication::topLevelWidgets()) {
-            if (qobject_cast<const EditorWindow *>(window) && window->isVisible()) {
-                editorVisible = true;
-                break;
+        auto visibleEditor = []() -> EditorWindow * {
+            for (auto *window : QApplication::topLevelWidgets()) {
+                if (auto *editor = qobject_cast<EditorWindow *>(window); editor && editor->isVisible())
+                    return editor;
             }
+            return nullptr;
+        };
+        CaptureNotification *notification = nullptr;
+        for (auto *window : QApplication::topLevelWidgets()) {
+            if (window->isVisible() && qobject_cast<CaptureNotification *>(window))
+                notification = static_cast<CaptureNotification *>(window);
         }
-        QCOMPARE(editorVisible, enabled);
+        QVERIFY(!visibleEditor());
+        QCOMPARE(bool(notification), enabled);
         const QImage captured(path);
         QVERIFY(!captured.isNull());
         if (enabled)
@@ -869,6 +940,21 @@ void FreezeCutTests::captureCopiesImageToClipboard()
                      captured.convertToFormat(QImage::Format_RGB32));
         else
             QCOMPARE(clipboard->text(), original);
+
+        if (notification) {
+            clipboard->setText(original);
+            auto *copy = buttonWithText(*notification, QStringLiteral("Copy"));
+            QVERIFY(copy);
+            QTest::mouseClick(copy, Qt::LeftButton);
+            QCOMPARE(clipboard->image().convertToFormat(QImage::Format_RGB32),
+                     captured.convertToFormat(QImage::Format_RGB32));
+            QVERIFY(!visibleEditor());
+            QTest::mouseClick(notification, Qt::LeftButton, {}, QPoint(60, 60));
+            QTRY_VERIFY(visibleEditor());
+            QVERIFY(!notification->isVisible());
+            QCOMPARE(visibleEditor()->currentImage().convertToFormat(QImage::Format_RGB32),
+                     captured.convertToFormat(QImage::Format_RGB32));
+        }
 
         QTRY_COMPARE(entries().size(), before.size() + 1);
         auto added = entries();

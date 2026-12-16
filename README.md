@@ -29,7 +29,7 @@
 
 ## Why FreezeCut
 
-- **One shortcut away.** Press `⌘⌥⇧2` or `Ctrl+Alt+Shift+2` in any app. The screen freezes, so menus and tooltips stay where they were while you drag.
+- **One shortcut away.** Press `⌘⌥⇧2` or `Ctrl+Alt+Shift+2` in any app. Click a highlighted window or drag over the frozen screen to capture a region.
 - **Markup before sharing.** Redact covers sensitive details in the edited image. Blur softens details. Annotate with arrows, pen or rectangles, with full undo.
 - **Copy text from a screenshot.** Scan on your device, then select words on the image or copy all the text at once.
 - **Native on every desktop.** C++ and Qt Widgets. Capture, edit and save without an account. It follows your system's light or dark appearance.
@@ -76,7 +76,7 @@ FreezeCut was previously called Frameline and ScreenFrame. Quit the old app befo
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |
 | Capture the screen under the pointer | `Ctrl+Alt+Shift+1` | `⌘⌥⇧1` |
-| Capture a region | `Ctrl+Alt+Shift+2` | `⌘⌥⇧2` |
+| Capture a region or window | `Ctrl+Alt+Shift+2` | `⌘⌥⇧2` |
 
 Global shortcuts work while FreezeCut is running, including from the tray. In **Settings** you can move region capture to the system key instead: `Win+S`, `⌘⇧5` or `Super+S`. On macOS, first turn off **Screenshot and recording options** under **System Settings → Keyboard → Keyboard Shortcuts → Screenshots**.
 
@@ -84,9 +84,13 @@ On macOS, FreezeCut stays in the menu bar and never shows a Dock icon. Choose **
 
 Turn on **Start FreezeCut when I sign in** in **Settings** and save to start FreezeCut in the tray at your next login. If you move the app to a new location, enable the setting from that copy.
 
-For a region, drag over the frozen screen and release. `Esc` or a right click cancels.
+Choose **Capture Region** and move the pointer over the frozen screen.
 
-FreezeCut opens new screenshots in the editor and copies them to the clipboard by default. In **Settings → Capture**, you can turn off **Show editor after capture** or **Copy screenshots to clipboard** independently.
+- **Click a highlighted window** to capture that window alone, including parts covered by other windows. FreezeCut reads the window when you click.
+- **Drag and release** to capture exactly what was visible in the rectangle when the screen froze.
+- **Click where no window is highlighted** to capture the display under the pointer. Press `Esc` or right-click to cancel.
+
+FreezeCut copies the screenshot to the clipboard and shows a thumbnail for six seconds. Hover to keep it visible. Click the thumbnail to edit, or use **Copy**, **Save…** or **×** directly. The original stays in Library. In **Settings → Capture**, you can switch **Show notification after capture** and **Copy screenshots to clipboard** on or off independently.
 
 | In the editor | Keys |
 | --- | --- |
@@ -109,7 +113,7 @@ The editor scans the image with your edits applied. Library scans the version yo
 
 ### Linux notes
 
-On Wayland the desktop may ask for permission to capture, and GNOME may also save its own copy in Pictures. A full-screen capture is whatever the screenshot portal returns, usually the whole desktop, and region capture shows it on one monitor.
+Window highlighting on X11 needs a compositing window manager. On Wayland, the system screenshot picker controls window selection. If the portal returns a single desktop image, FreezeCut lets you drag for a region or click for the entire image. GNOME may also save a copy in Pictures.
 
 On Wayland, automatic copying uses `wl-clipboard`, which is installed with the `.deb` package.
 
@@ -166,7 +170,7 @@ On macOS the binary is `FreezeCut.app/Contents/MacOS/FreezeCut`. `--output` writ
 Requirements: CMake 3.21.1+, a C++20 compiler and Qt 6.4+ (Qt 6.8+ with MSVC on Windows). Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt` if CMake does not find Qt.
 
 ```sh
-sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-wayland libx11-dev libxcb1-dev tesseract-ocr tesseract-ocr-rus  # Ubuntu
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-wayland libx11-dev libxcb1-dev libxcb-composite0-dev libxcb-shape0-dev tesseract-ocr tesseract-ocr-rus  # Ubuntu
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure

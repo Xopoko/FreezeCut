@@ -563,7 +563,7 @@ struct EditorWindow::Ui {
         regionButton = new Button(Button::Ghost, Icon::Region, QStringLiteral("Region"), bar);
         screenButton = new Button(Button::Ghost, Icon::Screen, QStringLiteral("Screen"), bar);
         libraryButton = new Button(Button::Ghost, Icon::Library, QStringLiteral("Library"), bar);
-        regionButton->setAccessibleName(QStringLiteral("Capture a region"));
+        regionButton->setAccessibleName(QStringLiteral("Capture a region or window"));
         screenButton->setAccessibleName(QStringLiteral("Capture the screen"));
         regionButton->setToolTip(regionButton->accessibleName());
         screenButton->setToolTip(screenButton->accessibleName());
@@ -1089,7 +1089,7 @@ void EditorWindow::setShortcuts(const QString &full, const QString &region, cons
 {
     ui->heroRegion->setHint(region);
     ui->heroScreen->setHint(full);
-    ui->regionButton->setToolTip(withKeys(QStringLiteral("Capture a region"), region));
+    ui->regionButton->setToolTip(withKeys(QStringLiteral("Capture a region or window"), region));
     ui->screenButton->setToolTip(withKeys(QStringLiteral("Capture the screen"), full));
     ui->shortcutTip->setVisible(!full.isEmpty() || !region.isEmpty());
     ui->shortcutBanner->setMessage(warning);

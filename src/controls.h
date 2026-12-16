@@ -16,7 +16,7 @@ class QVariantAnimation;
 
 enum class Icon {
     None, Region, Screen, Library, Settings, Arrow, Pen, Rectangle, Blur, Redact, Undo, Redo,
-    ScanText, Copy, Save, Minus, Plus, Back, Forward, Refresh, Check, Warning,
+    ScanText, Copy, Save, Minus, Plus, Back, Forward, Refresh, Check, Warning, Close,
 };
 
 // Draws an icon from a 24-unit grid into rect.

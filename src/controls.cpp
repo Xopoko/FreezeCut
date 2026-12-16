@@ -179,6 +179,10 @@ void paintIcon(QPainter &painter, Icon icon, const QRectF &rect, const QColor &c
     case Icon::Check:
         polyline({{5, 12.5}, {10, 17.5}, {19, 7}});
         break;
+    case Icon::Close:
+        line(6, 6, 18, 18);
+        line(18, 6, 6, 18);
+        break;
     case Icon::Warning:
         painter.drawPolygon(QPolygonF{QPointF(12, 4), QPointF(21, 19.5), QPointF(3, 19.5)});
         line(12, 10, 12, 14);

@@ -9,9 +9,9 @@
 #include <QMenu>
 #include <QSystemTrayIcon>
 
-#include <functional>
 #include <memory>
 
+class CaptureNotification;
 class LibraryClient;
 class LibraryWindow;
 class SettingsWindow;
@@ -41,6 +41,8 @@ private:
     void dismissWelcome();
     void startShortcuts();
     void showEditor();
+    void showNotification();
+    void exitIfIdle();
     void showLibrary();
     void showSettings();
     void saveWindowSettings(AppSettings updated, bool autostart);
@@ -50,7 +52,7 @@ private:
     void quitDesktop();
     void beginCapture(bool region, bool fromTrayMenu = false);
     void captureAfterHiding(bool surfaceWasVisible);
-    void finishCapture(QImage image, const std::function<void()> &dismissSelection = {});
+    void finishCapture(QImage image);
     void failCapture(const QString &message);
     void requestPortalPermission(const QString &message);
     void restoreWindows();
@@ -76,6 +78,8 @@ private:
     std::unique_ptr<LibraryClient> history_;
     std::unique_ptr<LibraryClient> libraryClient_;
     std::unique_ptr<WelcomeWindow> welcome_;
+    std::unique_ptr<CaptureNotification> notification_;
+    QImage pendingImage_;
     std::unique_ptr<EditorWindow> editor_;
     std::unique_ptr<LibraryWindow> library_;
     std::unique_ptr<SettingsWindow> settingsWindow_;
@@ -99,6 +103,7 @@ private:
     bool busy_ = false;
     bool region_ = false;
     bool restoreEditor_ = false;
+    bool restoreNotification_ = false;
     bool restoreLibrary_ = false;
     bool previewOpened_ = false;
     bool quitting_ = false;

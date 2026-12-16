@@ -3,6 +3,8 @@
 #include <QColorSpace>
 #include <QMetaObject>
 
+#include <utility>
+
 #import <ApplicationServices/ApplicationServices.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
@@ -12,26 +14,78 @@ struct Display {
     QPointer<QScreen> screen;
 };
 
-QImage toImage(CGImageRef source)
+QImage toImage(CGImageRef source, bool preserveAlpha = false)
 {
     if (!source)
         return {};
     const auto width = CGImageGetWidth(source);
     const auto height = CGImageGetHeight(source);
-    QImage image(int(width), int(height), QImage::Format_RGBX8888);
+    QImage image(int(width), int(height), preserveAlpha ? QImage::Format_RGBA8888_Premultiplied
+                                                       : QImage::Format_RGBX8888);
     if (image.isNull())
         return {};
     const auto colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    const auto context = CGBitmapContextCreate(image.bits(), width, height, 8,
-                                               image.bytesPerLine(), colorSpace,
-                                               CGBitmapInfo(kCGImageAlphaNoneSkipLast) | kCGBitmapByteOrder32Big);
+    const auto alpha = preserveAlpha ? kCGImageAlphaPremultipliedLast : kCGImageAlphaNoneSkipLast;
+    const auto context = CGBitmapContextCreate(image.bits(), width, height, 8, image.bytesPerLine(),
+                                               colorSpace, CGBitmapInfo(alpha) | kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(colorSpace);
     if (!context)
         return {};
+    CGContextSetBlendMode(context, kCGBlendModeCopy);
     CGContextDrawImage(context, CGRectMake(0, 0, width, height), source);
     CGContextRelease(context);
     image.setColorSpace(QColorSpace::SRgb);
     return image;
+}
+
+SCStreamConfiguration *configuration(SCContentFilter *filter)
+{
+    const auto config = [SCStreamConfiguration new];
+    config.width = qRound(filter.contentRect.size.width * filter.pointPixelScale);
+    config.height = qRound(filter.contentRect.size.height * filter.pointPixelScale);
+    config.showsCursor = NO;
+    return config;
+}
+
+void captureWindow(SCWindow *window, std::function<void(QImage)> done)
+{
+    const auto filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:window];
+    const auto config = configuration(filter);
+    config.ignoreShadowsSingleWindow = YES;
+    config.ignoreGlobalClipSingleWindow = YES;
+    config.includeChildWindows = NO;
+    config.shouldBeOpaque = NO;
+    [SCScreenshotManager captureImageWithFilter:filter configuration:config
+                             completionHandler:^(CGImageRef image, NSError *) {
+        const auto pixels = toImage(image, true);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(pixels); });
+    }];
+}
+
+QList<CaptureWindow> windowTargets(SCShareableContent *content, qint64 processId)
+{
+    NSMutableDictionary<NSNumber *, SCWindow *> *shareable = [NSMutableDictionary dictionary];
+    const auto normal = CGWindowLevelForKey(kCGNormalWindowLevelKey);
+    const auto floating = CGWindowLevelForKey(kCGFloatingWindowLevelKey);
+    for (SCWindow *window in content.windows) {
+        if ((window.windowLayer == normal || window.windowLayer == floating) && window.owningApplication
+            && window.owningApplication.processID != processId && !CGRectIsEmpty(window.frame))
+            shareable[@(window.windowID)] = window;
+    }
+
+    // Core Graphics specifies stacking order, SCShareableContent does not.
+    const auto options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements;
+    NSArray *ordered = CFBridgingRelease(CGWindowListCopyWindowInfo(options, kCGNullWindowID));
+    QList<CaptureWindow> targets;
+    for (NSDictionary *entry in ordered) {
+        SCWindow *window = shareable[entry[(__bridge NSString *)kCGWindowNumber]];
+        if (!window || [entry[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0)
+            continue;
+        const auto frame = window.frame;
+        const QRectF bounds(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
+        targets.append({bounds, [window](auto done) { captureWindow(window, std::move(done)); }});
+    }
+    return targets;
 }
 
 // The Qt screen and Core Graphics display use the same top-left coordinate system.
@@ -63,7 +117,7 @@ QList<Display> matchDisplays(const QList<QScreen *> &screens)
 }
 } // namespace
 
-void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens)
+void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens, bool region)
 {
     if (!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()) {
         emit capture->failed(QStringLiteral(
@@ -76,7 +130,7 @@ void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens)
     const auto application = QCoreApplication::instance();
     const auto processId = QCoreApplication::applicationPid();
     const QPointer<ScreenCapture> owner(capture);
-    [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:YES
+    [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES
                                                  completionHandler:^(SCShareableContent *content, NSError *) {
         NSArray<SCRunningApplication *> *excludedApplications = @[];
         for (SCRunningApplication *app in content.applications) {
@@ -85,6 +139,7 @@ void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens)
                 break;
             }
         }
+        const auto windows = region ? windowTargets(content, processId) : QList<CaptureWindow>{};
         const auto queue = dispatch_group_create();
         const auto resultsQueue = dispatch_queue_create("freezecut.capture", DISPATCH_QUEUE_SERIAL);
         __block QList<CaptureFrame> frames;
@@ -95,10 +150,7 @@ void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens)
                 const auto filter = [[SCContentFilter alloc] initWithDisplay:source
                                                      excludingApplications:excludedApplications
                                                           exceptingWindows:@[]];
-                const auto config = [SCStreamConfiguration new];
-                config.width = qRound(filter.contentRect.size.width * filter.pointPixelScale);
-                config.height = qRound(filter.contentRect.size.height * filter.pointPixelScale);
-                config.showsCursor = NO;
+                const auto config = configuration(filter);
                 const auto screen = display.screen;
                 dispatch_group_enter(queue);
                 [SCScreenshotManager captureImageWithFilter:filter configuration:config
@@ -116,13 +168,13 @@ void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens)
         }
         dispatch_group_notify(queue, dispatch_get_main_queue(), ^{
             const auto capturedFrames = frames;
-            QMetaObject::invokeMethod(application, [owner, capturedFrames] {
+            QMetaObject::invokeMethod(application, [owner, capturedFrames, windows] {
                 if (!owner)
                     return;
                 if (capturedFrames.isEmpty())
                     emit owner->failed(QStringLiteral("Could not capture the screen on macOS."));
                 else
-                    emit owner->captured(capturedFrames);
+                    emit owner->captured(capturedFrames, windows);
             }, Qt::QueuedConnection);
         });
     }];

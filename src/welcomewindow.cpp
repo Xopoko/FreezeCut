@@ -347,7 +347,7 @@ void WelcomeWindow::showStep(int step)
     const bool capture = step == 0;
     heading_->setText(capture ? QStringLiteral("Capture just what you need")
                              : QStringLiteral("Make it clear"));
-    description_->setText(capture ? QStringLiteral("Choose a region or grab the whole screen.")
+    description_->setText(capture ? QStringLiteral("Click a window or the desktop, or drag for a region.")
                                  : QStringLiteral("Mark it up, copy the result, or reopen the original in Library."));
     back_->setVisible(!capture);
     next_->setText(capture ? QStringLiteral("Continue") : QStringLiteral("Try a capture"));

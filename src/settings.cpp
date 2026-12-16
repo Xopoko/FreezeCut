@@ -394,7 +394,7 @@ AppSettings loadSettings(const QString &directory, QString *error)
     }
     AppSettings settings{library, object->value(QStringLiteral("useSystemRegionShortcut")).toBool(), hosted,
                          object->value(QStringLiteral("autoCopyScreenshot")).toBool(true),
-                         object->value(QStringLiteral("showEditorAfterCapture")).toBool(true)};
+                         object->value(QStringLiteral("showCaptureNotification")).toBool(true)};
 #ifdef FREEZECUT_MAC_APP_STORE
     settings.hostedLibrary.directory = copiedDefaultLibraryDirectory(settings.hostedLibrary.directory, directory);
 #else
@@ -439,7 +439,7 @@ bool saveSettings(const AppSettings &settings, const QString &directory, QString
                        {QStringLiteral("library"), libraryObject},
                        {QStringLiteral("useSystemRegionShortcut"), settings.useSystemRegionShortcut},
                        {QStringLiteral("autoCopyScreenshot"), settings.autoCopyScreenshot},
-                       {QStringLiteral("showEditorAfterCapture"), settings.showEditorAfterCapture}};
+                       {QStringLiteral("showCaptureNotification"), settings.showCaptureNotification}};
     if (hosted != HostedLibrarySettings{}) {
         object.insert(QStringLiteral("hostedLibrary"),
                       QJsonObject{{QStringLiteral("enabled"), hosted.enabled},

@@ -244,7 +244,7 @@ struct SettingsWindow::Ui {
         dialog.resize(600, 10);
         fitHeight();
 #ifdef FREEZECUT_WINDOWS_STORE
-        showEditorAfterCapture->setFocus();
+        showCaptureNotification->setFocus();
 #else
         connection->setFocus();
 #endif
@@ -259,7 +259,7 @@ struct SettingsWindow::Ui {
     QScrollArea *scroll = nullptr;
     QWidget *page = nullptr;
     Toggle *autostart = nullptr;
-    Toggle *showEditorAfterCapture = nullptr;
+    Toggle *showCaptureNotification = nullptr;
     Toggle *autoCopyScreenshot = nullptr;
     Toggle *takeover = nullptr;
     Keycap *regionCap = nullptr;
@@ -327,16 +327,16 @@ struct SettingsWindow::Ui {
         column->addWidget(theme::label(QStringLiteral("Capture"), "heading", page));
         column->addSpacing(12);
         auto *group = new Group(page);
-        showEditorAfterCapture = new Toggle(QStringLiteral("Show editor after capture"));
-        showEditorAfterCapture->setObjectName(QStringLiteral("showEditorAfterCapture"));
-        showEditorAfterCapture->setChecked(saved.showEditorAfterCapture);
-        group->addWidgetRow(showEditorAfterCapture);
+        showCaptureNotification = new Toggle(QStringLiteral("Show notification after capture"));
+        showCaptureNotification->setObjectName(QStringLiteral("showCaptureNotification"));
+        showCaptureNotification->setChecked(saved.showCaptureNotification);
+        group->addWidgetRow(showCaptureNotification);
         autoCopyScreenshot = new Toggle(QStringLiteral("Copy screenshots to clipboard"));
         autoCopyScreenshot->setObjectName(QStringLiteral("autoCopyScreenshot"));
         autoCopyScreenshot->setChecked(saved.autoCopyScreenshot);
         group->addWidgetRow(autoCopyScreenshot);
         regionCap = new Keycap(regionKeys(saved.useSystemRegionShortcut));
-        group->addKeyRow(QStringLiteral("Capture a region"), regionCap);
+        group->addKeyRow(QStringLiteral("Capture a region or window"), regionCap);
         group->addKeyRow(QStringLiteral("Capture the screen"),
                          new Keycap(GlobalShortcuts::defaultKeys(false, RegionShortcutPreset::Standard)));
         takeover = new Toggle(QStringLiteral("Use %1 for region capture").arg(regionKeys(true)));
@@ -617,7 +617,7 @@ struct SettingsWindow::Ui {
         if (error)
             error->clear();
         AppSettings result;
-        result.showEditorAfterCapture = showEditorAfterCapture->isChecked();
+        result.showCaptureNotification = showCaptureNotification->isChecked();
         result.autoCopyScreenshot = autoCopyScreenshot->isChecked();
         result.useSystemRegionShortcut = takeover->isChecked();
 #ifdef FREEZECUT_WINDOWS_STORE
@@ -689,7 +689,7 @@ struct SettingsWindow::Ui {
     {
         const bool busy = testing || saving;
         autostart->setEnabled(!busy && startupEditable);
-        for (QWidget *control : {static_cast<QWidget *>(save), static_cast<QWidget *>(showEditorAfterCapture),
+        for (QWidget *control : {static_cast<QWidget *>(save), static_cast<QWidget *>(showCaptureNotification),
                                  static_cast<QWidget *>(autoCopyScreenshot), static_cast<QWidget *>(takeover)}) {
             control->setEnabled(!busy);
         }
