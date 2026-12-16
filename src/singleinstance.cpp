@@ -1,4 +1,5 @@
 #include "singleinstance.h"
+#include "localization.h"
 
 #ifdef FREEZECUT_MAC_APP_STORE
 #include "platform/macos_paths.h"
@@ -174,7 +175,7 @@ SingleInstance::Result SingleInstance::start(Request request, QString *error)
         return Result::Failed;
     };
     if (runtimeDirectory_.isEmpty() || !prepareRuntimeDirectory(runtimeDirectory_))
-        return fail(QStringLiteral("Could not open FreezeCut’s private runtime folder."));
+        return fail(i18n::text("Could not open FreezeCut’s private runtime folder."));
 
     const QString name = endpointName(runtimeDirectory_);
     lock_ = std::make_unique<QLockFile>(QDir(runtimeDirectory_).filePath(QStringLiteral("desktop.lock")));
@@ -187,10 +188,10 @@ SingleInstance::Result SingleInstance::start(Request request, QString *error)
             if (server_->listen(name))
                 return Result::Primary;
             lock_->unlock();
-            return fail(QStringLiteral("Could not start FreezeCut’s local connection. %1").arg(server_->errorString()));
+            return fail(i18n::text("Could not start FreezeCut’s local connection. %1").arg(server_->errorString()));
         }
         if (lock_->error() != QLockFile::LockFailedError)
-            return fail(QStringLiteral("Could not lock FreezeCut’s runtime folder."));
+            return fail(i18n::text("Could not lock FreezeCut’s runtime folder."));
 
         QLocalSocket socket;
         socket.setReadBufferSize(1);
@@ -202,7 +203,7 @@ SingleInstance::Result SingleInstance::start(Request request, QString *error)
         }
         QThread::msleep(30);
     } while (elapsed.elapsed() < activationTimeoutMs);
-    return fail(QStringLiteral("FreezeCut is already running but could not be opened. Try again in a moment."));
+    return fail(i18n::text("FreezeCut is already running but could not be opened. Try again in a moment."));
 }
 
 bool SingleInstance::requestSettings()

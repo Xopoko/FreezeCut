@@ -1,4 +1,5 @@
 #include "textscan.h"
+#include "localization.h"
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Globalization.h>
@@ -99,7 +100,7 @@ Result recognize(const QImage &image, const QString &language)
         const Apartment apartment;
         const auto engine = preferredEngine(language);
         if (!engine)
-            return {{}, QStringLiteral("Install an OCR language in Windows Settings to scan text.")};
+            return {{}, i18n::text("Install an OCR language in Windows Settings to scan text.")};
 
         const auto maximum = static_cast<int>(OcrEngine::MaxImageDimension());
         QImage pixels = visiblePixels(image);
@@ -109,7 +110,7 @@ Result recognize(const QImage &image, const QString &language)
         }
         pixels.convertTo(QImage::Format_Grayscale8);
         if (pixels.isNull())
-            return {{}, QStringLiteral("Could not prepare the image for text recognition.")};
+            return {{}, i18n::text("Could not prepare the image for text recognition.")};
 
         Result result;
         result.lines = recognizeWords(engine, pixels, image.size());
@@ -129,7 +130,7 @@ Result recognize(const QImage &image, const QString &language)
         }
         return result;
     } catch (const winrt::hresult_error &) {
-        return {{}, QStringLiteral("Windows could not scan this image for text.")};
+        return {{}, i18n::text("Windows could not scan this image for text.")};
     }
 }
 

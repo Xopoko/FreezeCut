@@ -78,6 +78,8 @@ add_library(freezecut_core STATIC
     src/librarystorage.h
     src/librarywindow.cpp
     src/librarywindow.h
+    src/localization.cpp
+    src/localization.h
     src/pngexport.cpp
     src/pngexport.h
     src/regionselector.cpp
@@ -106,6 +108,10 @@ add_library(freezecut_core STATIC
 )
 target_include_directories(freezecut_core PUBLIC src)
 target_link_libraries(freezecut_core PUBLIC Qt6::Widgets PRIVATE Qt6::Network Qt6::Concurrent)
+
+file(GLOB catalogs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/i18n/*.json")
+qt_add_resources(freezecut_core translations
+    PREFIX "/i18n" BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/i18n" FILES ${catalogs})
 
 if(WIN32)
     target_sources(freezecut_core PRIVATE
@@ -175,6 +181,25 @@ if(APPLE)
         MACOSX_BUNDLE_ICON_FILE FreezeCut.icns)
     target_sources(freezecut PRIVATE resources/FreezeCut.icns)
     set_source_files_properties(resources/FreezeCut.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    # System permission prompts use the macOS language, independently of the in-app choice.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${catalogs})
+    set(network_source "FreezeCut can share your screenshot library with devices you choose.")
+    set(capture_source "FreezeCut captures the screen when you choose to take a screenshot.")
+    foreach(catalog IN ITEMS en ${catalogs})
+        get_filename_component(language "${catalog}" NAME_WE)
+        if(language STREQUAL "en")
+            set(network_prompt "${network_source}")
+            set(capture_prompt "${capture_source}")
+        else()
+            file(READ "${catalog}" messages)
+            string(JSON network_prompt GET "${messages}" "${network_source}")
+            string(JSON capture_prompt GET "${messages}" "${capture_source}")
+        endif()
+        set(strings_file "${CMAKE_CURRENT_BINARY_DIR}/${language}.lproj/InfoPlist.strings")
+        configure_file(resources/InfoPlist.strings.in "${strings_file}" @ONLY ESCAPE_QUOTES)
+        target_sources(freezecut PRIVATE "${strings_file}")
+        set_source_files_properties("${strings_file}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/${language}.lproj")
+    endforeach()
     if(FREEZECUT_MAC_APP_STORE)
         set_target_properties(freezecut PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "${FREEZECUT_MAC_BUILD_NUMBER}")
     endif()

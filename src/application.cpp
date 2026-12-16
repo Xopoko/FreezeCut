@@ -4,6 +4,7 @@
 #include "libraryclient.h"
 #include "libraryserver.h"
 #include "librarywindow.h"
+#include "localization.h"
 #include "pngexport.h"
 #include "regionselector.h"
 #include "settingswindow.h"
@@ -143,7 +144,7 @@ FreezeCutApplication::FreezeCutApplication(LaunchOptions options)
         }
         RegionSelector::start(frames, windows, [this](QImage image, RegionSelector::Target target) {
             if (target == RegionSelector::Target::Window && image.isNull()) {
-                failCapture(QStringLiteral("Could not capture that window. Try again or drag to select a region."));
+                failCapture(i18n::text("Could not capture that window. Try again or drag to select a region."));
                 return;
             }
             region_ = target != RegionSelector::Target::Screen;
@@ -199,20 +200,20 @@ void FreezeCutApplication::start()
         tray_.setToolTip(libraryMessage_.isEmpty() ? QStringLiteral("FreezeCut") : libraryMessage_);
         trayMenu_ = std::make_unique<QMenu>();
         // Capturing is what the tray is for, so it comes first.
-        trayMenu_->addAction(QStringLiteral("Capture Region"), this, [this] { beginCapture(true, true); });
-        trayMenu_->addAction(QStringLiteral("Capture Screen"), this, [this] { beginCapture(false, true); });
+        trayMenu_->addAction(i18n::text("Capture Region"), this, [this] { beginCapture(true, true); });
+        trayMenu_->addAction(i18n::text("Capture Screen"), this, [this] { beginCapture(false, true); });
         trayMenu_->addSeparator();
-        trayMenu_->addAction(QStringLiteral("Open FreezeCut"), this, [this] { openDesktop(); });
-        trayMenu_->addAction(QStringLiteral("Library"), this, &FreezeCutApplication::showLibrary);
-        trayMenu_->addAction(QStringLiteral("Settings…"), this, &FreezeCutApplication::showSettings);
-        trayMenu_->addAction(QStringLiteral("Welcome Guide…"), this, [this] { openDesktop(true); });
+        trayMenu_->addAction(i18n::text("Open FreezeCut"), this, [this] { openDesktop(); });
+        trayMenu_->addAction(i18n::text("Library"), this, &FreezeCutApplication::showLibrary);
+        trayMenu_->addAction(i18n::text("Settings…"), this, &FreezeCutApplication::showSettings);
+        trayMenu_->addAction(i18n::text("Welcome Guide…"), this, [this] { openDesktop(true); });
 #if defined(FREEZECUT_MAC_APP_STORE) || defined(FREEZECUT_WINDOWS_STORE) || defined(FREEZECUT_LINUX_SNAP)
-        trayMenu_->addAction(QStringLiteral("Privacy Policy"), this, [] {
+        trayMenu_->addAction(i18n::text("Privacy Policy"), this, [] {
             QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Xopoko/FreezeCut/blob/main/PRIVACY.md")));
         });
-        trayMenu_->addAction(QStringLiteral("Open Source Licenses…"), this, [] {
-            QMessageBox notice(QMessageBox::Information, QStringLiteral("Open Source Licenses"),
-                QStringLiteral("FreezeCut uses Qt Base under the GNU Lesser General Public License version 3."),
+        trayMenu_->addAction(i18n::text("Open Source Licenses…"), this, [] {
+            QMessageBox notice(QMessageBox::Information, i18n::text("Open Source Licenses"),
+                i18n::text("FreezeCut uses Qt Base under the GNU Lesser General Public License version 3."),
                 QMessageBox::Close);
             const auto directory = QDir(QCoreApplication::applicationDirPath());
 #if defined(FREEZECUT_WINDOWS_STORE) || defined(FREEZECUT_LINUX_SNAP)
@@ -231,9 +232,9 @@ void FreezeCutApplication::start()
             }
             notice.setDetailedText(licenseText.join(QStringLiteral("\n\n")));
 #else
-            auto *licenses = notice.addButton(QStringLiteral("View Licenses"), QMessageBox::ActionRole);
+            auto *licenses = notice.addButton(i18n::text("View Licenses"), QMessageBox::ActionRole);
 #endif
-            auto *source = notice.addButton(QStringLiteral("Get Source Code"), QMessageBox::ActionRole);
+            auto *source = notice.addButton(i18n::text("Get Source Code"), QMessageBox::ActionRole);
             notice.exec();
 #ifdef FREEZECUT_MAC_APP_STORE
             if (notice.clickedButton() == licenses) {
@@ -247,7 +248,7 @@ void FreezeCutApplication::start()
         });
 #endif
         trayMenu_->addSeparator();
-        trayMenu_->addAction(QStringLiteral("Quit FreezeCut"), this, &FreezeCutApplication::quitDesktop);
+        trayMenu_->addAction(i18n::text("Quit FreezeCut"), this, &FreezeCutApplication::quitDesktop);
         tray_.setContextMenu(trayMenu_.get());
         connect(&tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
             if (reason == QSystemTrayIcon::Trigger) {
@@ -475,8 +476,8 @@ void FreezeCutApplication::showSettings()
         desktop.setProgram(executable);
         desktop.setArguments({QStringLiteral("settings")});
         if (!desktop.startDetached())
-            QMessageBox::warning(editor_.get(), QStringLiteral("FreezeCut settings"),
-                                 QStringLiteral("Open FreezeCut from your applications to change settings."));
+            QMessageBox::warning(editor_.get(), i18n::text("FreezeCut settings"),
+                                 i18n::text("Open FreezeCut from your applications to change settings."));
         return;
     }
 
@@ -495,8 +496,8 @@ void FreezeCutApplication::showSettings()
         });
     });
     if (!settingsError.isEmpty()) {
-        QMessageBox::warning(settingsWindow_.get(), QStringLiteral("FreezeCut settings"),
-                             settingsError + QStringLiteral("\n\nSave new settings to replace the unreadable configuration."));
+        QMessageBox::warning(settingsWindow_.get(), i18n::text("FreezeCut settings"),
+                             settingsError + QStringLiteral("\n\n") + i18n::text("Save new settings to replace the unreadable configuration."));
     }
     if (saved.hostedLibrary.share || saved.library.transport == LibraryTransport::Tailscale)
         tailscale_->refresh();
@@ -521,7 +522,7 @@ void FreezeCutApplication::saveWindowSettings(AppSettings updated, bool autostar
         return;
     }
     if (updated.library != settings_.library && !flushLibrary()) {
-        fail(QStringLiteral("Could not save the pending screenshots on this computer. Try again after the queue error clears."));
+        fail(i18n::text("Could not save the pending screenshots on this computer. Try again after the queue error clears."));
         return;
     }
     auto previousHost = settings_.hostedLibrary;
@@ -571,7 +572,8 @@ void FreezeCutApplication::saveWindowSettings(AppSettings updated, bool autostar
 
     const bool libraryChanged = updated.library != settings_.library;
     const bool destinationChanged = updated.library.storageKey() != settings_.library.storageKey();
-    const bool shortcutChanged = updated.useSystemRegionShortcut != settings_.useSystemRegionShortcut;
+    const bool restartNeeded = updated.useSystemRegionShortcut != settings_.useSystemRegionShortcut
+        || updated.language != settings_.language;
     const bool libraryWasVisible = library_ && library_->isVisible();
     const bool keepPreviewLocal = previewCapture_.capturedAt.isValid()
         && (destinationChanged || updated.library.autoArchive != settings_.library.autoArchive);
@@ -593,16 +595,16 @@ void FreezeCutApplication::saveWindowSettings(AppSettings updated, bool autostar
         libraryClient_->setConnectionError({});
         refreshLibraryStatus(0, {});
     }
-    if (shortcutChanged || keepPreviewLocal) {
+    if (restartNeeded || keepPreviewLocal) {
         QString message;
-        if (shortcutChanged)
-            message = QStringLiteral("Quit and reopen FreezeCut to apply the shortcut change.");
+        if (restartNeeded)
+            message = i18n::text("Quit and reopen FreezeCut to apply your changes.");
         if (keepPreviewLocal) {
             if (!message.isEmpty())
                 message += QStringLiteral("\n\n");
-            message += QStringLiteral("The screenshot already open will stay in the local Library.");
+            message += i18n::text("The screenshot already open will stay in the local Library.");
         }
-        QMessageBox::information(settingsWindow_.get(), QStringLiteral("Settings saved"), message);
+        QMessageBox::information(settingsWindow_.get(), i18n::text("Settings saved"), message);
     }
     settingsWindow_->setSaveResult({}, settings_);
     refreshHostedSharing();
@@ -741,7 +743,7 @@ void FreezeCutApplication::finishCapture(QImage image)
     if (!options_.output.isEmpty()) {
         QString error;
         if (!savePng(image, options_.output, &error)) {
-            outputError = QStringLiteral("Could not save the PNG to %1. %2").arg(options_.output, error);
+            outputError = i18n::text("Could not save the PNG to %1. %2").arg(options_.output, error);
             QTextStream(stderr) << outputError << Qt::endl;
             exitCode_ = 1;
         }
@@ -770,7 +772,7 @@ void FreezeCutApplication::finishCapture(QImage image)
     showNotification();
 
     if (!outputError.isEmpty()) {
-        QMessageBox dialog(QMessageBox::Warning, QStringLiteral("Could not save screenshot"), outputError,
+        QMessageBox dialog(QMessageBox::Warning, i18n::text("Could not save screenshot"), outputError,
                            QMessageBox::Ok, editor_.get());
         dialog.setTextFormat(Qt::PlainText);
         dialog.exec();
@@ -797,7 +799,7 @@ void FreezeCutApplication::failCapture(const QString &message)
 
     restoreWindows();
     QMessageBox::warning(editor_ && editor_->isVisible() ? editor_.get() : nullptr,
-                         QStringLiteral("Capture Failed"), message);
+                         i18n::text("Capture Failed"), message);
     if (shouldQuit) {
         quitDesktop();
     }
@@ -821,11 +823,11 @@ void FreezeCutApplication::requestPortalPermission(const QString &message)
 
     auto &window = editor();
     bringToFront(window);
-    QMessageBox dialog(QMessageBox::Question, QStringLiteral("Screen Capture Permission"), message,
+    QMessageBox dialog(QMessageBox::Question, i18n::text("Screen Capture Permission"), message,
                        QMessageBox::NoButton, &window);
-    dialog.setInformativeText(QStringLiteral("FreezeCut will request access with this window open. "
+    dialog.setInformativeText(i18n::text("FreezeCut will request access with this window open. "
                                               "Once approved, it will hide the window and take a new screenshot."));
-    const auto *retry = dialog.addButton(QStringLiteral("Request Access"), QMessageBox::AcceptRole);
+    const auto *retry = dialog.addButton(i18n::text("Request Access"), QMessageBox::AcceptRole);
     dialog.addButton(QMessageBox::Cancel);
     dialog.exec();
     if (dialog.clickedButton() != retry) {
@@ -872,8 +874,8 @@ bool FreezeCutApplication::flushLibrary()
         libraryFlushFailed_ = false;
         return true;
     }
-    const QString error = historySaved ? QStringLiteral("Could not save a screenshot to the upload queue.")
-                                       : QStringLiteral("Could not save a screenshot to the local Library.");
+    const QString error = historySaved ? i18n::text("Could not save a screenshot to the upload queue.")
+                                       : i18n::text("Could not save a screenshot to the local Library.");
     if (!isDesktop() && !libraryFlushFailed_) {
         QTextStream(stderr) << error << Qt::endl;
     }
@@ -921,9 +923,9 @@ void FreezeCutApplication::refreshLibraryStatus(int pending, const QString &erro
     if (message.isEmpty()) {
         libraryMessage_.clear();
     } else if (pending > 0 && historyError_.isEmpty()) {
-        libraryMessage_ = QStringLiteral("Library (%1 pending): %2").arg(pending).arg(message);
+        libraryMessage_ = i18n::text("Library (%1 pending): %2").arg(pending).arg(message);
     } else {
-        libraryMessage_ = QStringLiteral("Library: %1").arg(message);
+        libraryMessage_ = i18n::text("Library: %1").arg(message);
     }
     tray_.setToolTip(libraryMessage_.isEmpty() ? QStringLiteral("FreezeCut") : libraryMessage_);
     if (editor_) {

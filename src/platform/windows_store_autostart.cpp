@@ -1,4 +1,5 @@
 #include "autostart.h"
+#include "localization.h"
 
 #include <qt_windows.h>
 #include <appmodel.h>
@@ -64,18 +65,18 @@ State snapshot(QString *error)
 {
     setError(error, {});
     if (!hasPackageIdentity()) {
-        setError(error, QStringLiteral("Open FreezeCut from the Microsoft Store installation to change its startup setting."));
+        setError(error, i18n::text("Open FreezeCut from the Microsoft Store installation to change its startup setting."));
         return {};
     }
     try {
         const auto state = startupState();
         if (state == StartupTaskState::EnabledByPolicy || state == StartupTaskState::DisabledByPolicy)
-            setError(error, QStringLiteral("Windows policy controls the FreezeCut startup setting."));
+            setError(error, i18n::text("Windows policy controls the FreezeCut startup setting."));
         return isEnabledState(state) ? State{true} : State{};
     } catch (const winrt::hresult_error &) {
     } catch (const std::system_error &) {
     }
-    setError(error, QStringLiteral("Could not read the FreezeCut startup setting."));
+    setError(error, i18n::text("Could not read the FreezeCut startup setting."));
     return {};
 }
 
@@ -83,7 +84,7 @@ bool setEnabled(bool enabled, QString *error)
 {
     setError(error, {});
     if (!hasPackageIdentity()) {
-        setError(error, QStringLiteral("Open FreezeCut from the Microsoft Store installation to change its startup setting."));
+        setError(error, i18n::text("Open FreezeCut from the Microsoft Store installation to change its startup setting."));
         return false;
     }
     try {
@@ -91,13 +92,13 @@ bool setEnabled(bool enabled, QString *error)
         if (isEnabledState(state) == enabled)
             return true;
         if (state == StartupTaskState::DisabledByUser) {
-            setError(error, QStringLiteral("Re-enable FreezeCut in Windows Settings → Apps → Startup."));
+            setError(error, i18n::text("Re-enable FreezeCut in Windows Settings → Apps → Startup."));
             return false;
         }
     } catch (const winrt::hresult_error &) {
     } catch (const std::system_error &) {
     }
-    setError(error, QStringLiteral("Could not change the FreezeCut startup setting. Check Windows Settings → Apps → Startup."));
+    setError(error, i18n::text("Could not change the FreezeCut startup setting. Check Windows Settings → Apps → Startup."));
     return false;
 }
 

@@ -1,6 +1,7 @@
 #include "librarystorage.h"
 
 #include "libraryprotocol.h"
+#include "localization.h"
 #include "pngexport.h"
 
 #include <QDir>
@@ -123,41 +124,41 @@ QString LibraryStorage::writeCapture(const QString &directory, const QString &id
                                      const QJsonObject &metadata, bool uploadQueue)
 {
     if (!LibraryProtocol::isScreenshotId(id))
-        return QStringLiteral("Invalid screenshot ID.");
+        return i18n::text("Invalid screenshot ID.");
     if (!LibraryProtocol::isImageSize(image.size()))
-        return uploadQueue ? QStringLiteral("The screenshot is too large for the shared library.")
-                           : QStringLiteral("The screenshot is too large to save in Library.");
+        return uploadQueue ? i18n::text("The screenshot is too large for the shared library.")
+                           : i18n::text("The screenshot is too large to save in Library.");
     if (!QDir::isAbsolutePath(directory) || QDir(directory).isRoot() || !QDir().mkpath(directory)
         || isLink(QFileInfo(directory)))
-        return uploadQueue ? QStringLiteral("Could not create the local screenshot queue.")
-                           : QStringLiteral("Could not create the screenshot history folder.");
+        return uploadQueue ? i18n::text("Could not create the local screenshot queue.")
+                           : i18n::text("Could not create the screenshot history folder.");
 #ifndef Q_OS_WIN
     if (!QFile::setPermissions(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
-        return uploadQueue ? QStringLiteral("Could not make the local screenshot queue private.")
-                           : QStringLiteral("Could not make the screenshot history folder private.");
+        return uploadQueue ? i18n::text("Could not make the local screenshot queue private.")
+                           : i18n::text("Could not make the screenshot history folder private.");
 #endif
     const QDir destination(directory);
     QTemporaryDir staging(destination.filePath(QStringLiteral(".staging-XXXXXX")));
     if (!staging.isValid())
-        return QStringLiteral("Could not create a temporary folder for the screenshot.");
+        return i18n::text("Could not create a temporary folder for the screenshot.");
 
     QString error;
     const QString original = staging.filePath(imageName);
     if (!savePng(image, original, &error))
-        return uploadQueue ? QStringLiteral("Could not queue the screenshot. %1").arg(error)
-                           : QStringLiteral("Could not save the screenshot in Library. %1").arg(error);
+        return uploadQueue ? i18n::text("Could not queue the screenshot. %1").arg(error)
+                           : i18n::text("Could not save the screenshot in Library. %1").arg(error);
     if (uploadQueue && QFileInfo(original).size() > LibraryProtocol::maxImageBytes)
-        return QStringLiteral("The encoded screenshot exceeds the library's 64 MiB limit.");
+        return i18n::text("The encoded screenshot exceeds the library's 64 MiB limit.");
 
     const QImage thumbnail = image.width() > 360 || image.height() > 240
         ? image.scaled(360, 240, Qt::KeepAspectRatio, Qt::SmoothTransformation) : image;
     if (!savePng(thumbnail, staging.filePath(thumbnailName), &error))
-        return QStringLiteral("Could not save the screenshot preview. %1").arg(error);
+        return i18n::text("Could not save the screenshot preview. %1").arg(error);
     if (!writeMetadata(staging.filePath(metadataName), metadata))
-        return QStringLiteral("Could not save the screenshot metadata.");
+        return i18n::text("Could not save the screenshot metadata.");
     if (!QDir().rename(staging.path(), destination.filePath(id)))
-        return uploadQueue ? QStringLiteral("Could not add the screenshot to the local queue.")
-                           : QStringLiteral("Could not add the screenshot to Library.");
+        return uploadQueue ? i18n::text("Could not add the screenshot to the local queue.")
+                           : i18n::text("Could not add the screenshot to Library.");
     staging.setAutoRemove(false);
     return {};
 }
@@ -166,7 +167,7 @@ LibraryStorage::Page LibraryStorage::list(const QStringList &directories, const 
 {
     const auto before = readCursor(cursor);
     if (!cursor.isEmpty() && !before)
-        return {{}, {}, QStringLiteral("Invalid screenshot history page.")};
+        return {{}, {}, i18n::text("Invalid screenshot history page.")};
 
     QSet<QString> seen;
     Page page;
@@ -177,7 +178,7 @@ LibraryStorage::Page LibraryStorage::list(const QStringList &directories, const 
             continue;
         if (!QDir::isAbsolutePath(path) || QDir(path).isRoot() || !canReadDirectory(root)) {
             if (index == 0)
-                return {{}, {}, QStringLiteral("Could not read the screenshot history folder.")};
+                return {{}, {}, i18n::text("Could not read the screenshot history folder.")};
             continue;
         }
         const QDir directory(path);
@@ -208,7 +209,7 @@ LibraryStorage::Page LibraryStorage::list(const QStringList &directories, const 
 LibraryStorage::Image LibraryStorage::image(const QStringList &directories, const QString &id, bool thumbnail)
 {
     if (!LibraryProtocol::isScreenshotId(id))
-        return {{}, QStringLiteral("Invalid screenshot ID.")};
+        return {{}, i18n::text("Invalid screenshot ID.")};
 
     for (const auto &path : directories) {
         const QDir directory(path);
@@ -219,16 +220,16 @@ LibraryStorage::Image LibraryStorage::image(const QStringList &directories, cons
             continue;
         const QString &file = thumbnail ? entry->thumbnail : entry->original;
         if (file.isEmpty())
-            return {{}, QStringLiteral("The screenshot preview is unavailable.")};
+            return {{}, i18n::text("The screenshot preview is unavailable.")};
         QImageReader reader(file);
         const QSize size = reader.size();
         if (!LibraryProtocol::isImageSize(size) || (thumbnail ? std::max(size.width(), size.height()) > 1024
                                                             : size != entry->item.size))
-            return {{}, QStringLiteral("The screenshot file has invalid dimensions.")};
+            return {{}, i18n::text("The screenshot file has invalid dimensions.")};
         QImage decoded = reader.read();
         if (decoded.isNull())
-            return {{}, QStringLiteral("Could not read the screenshot. %1").arg(reader.errorString())};
+            return {{}, i18n::text("Could not read the screenshot. %1").arg(reader.errorString())};
         return {std::move(decoded), {}};
     }
-    return {{}, QStringLiteral("The screenshot is no longer available.")};
+    return {{}, i18n::text("The screenshot is no longer available.")};
 }

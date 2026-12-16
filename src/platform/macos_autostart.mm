@@ -1,4 +1,5 @@
 #include "autostart.h"
+#include "localization.h"
 
 #import <ServiceManagement/ServiceManagement.h>
 
@@ -19,7 +20,7 @@ State snapshot(QString *error)
         error->clear();
     const auto status = SMAppService.mainAppService.status;
     if (status == SMAppServiceStatusNotFound && error)
-        *error = QStringLiteral("Open the signed FreezeCut app to change its login setting.");
+        *error = i18n::text("Open the signed FreezeCut app to change its login setting.");
     if (!isRegistered(status))
         return {};
     return {true};
@@ -33,7 +34,7 @@ bool setEnabled(bool enabled, QString *error)
     const auto status = service.status;
     if (status == SMAppServiceStatusNotFound) {
         if (error)
-            *error = QStringLiteral("Open the signed FreezeCut app to change its login setting.");
+            *error = i18n::text("Open the signed FreezeCut app to change its login setting.");
         return false;
     }
     if (enabled == isRegistered(status))
@@ -43,7 +44,7 @@ bool setEnabled(bool enabled, QString *error)
     const bool changed = enabled ? [service registerAndReturnError:&registrationError]
                                  : [service unregisterAndReturnError:&registrationError];
     if (!changed && error) {
-        *error = QStringLiteral("Could not change the FreezeCut login setting.");
+        *error = i18n::text("Could not change the FreezeCut login setting.");
         if (registrationError)
             *error += u' ' + QString::fromUtf8(registrationError.localizedDescription.UTF8String);
     }

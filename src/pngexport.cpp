@@ -1,4 +1,5 @@
 #include "pngexport.h"
+#include "localization.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -49,7 +50,7 @@ bool saveImageAs(QWidget *parent, const QImage &image, const QDateTime &captured
     if (directory.isEmpty() || !QDir(directory).exists()) {
         directory = QDir::homePath();
     }
-    QFileDialog dialog(parent, QStringLiteral("Save screenshot"), directory, QStringLiteral("PNG (*.png)"));
+    QFileDialog dialog(parent, i18n::text("Save screenshot"), directory, QStringLiteral("PNG (*.png)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setDefaultSuffix(QStringLiteral("png"));
     const QString timestamp = capturedAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
@@ -64,7 +65,7 @@ bool saveImageAs(QWidget *parent, const QImage &image, const QDateTime &captured
     file.setDirectWriteFallback(true);
 #endif
     if (!writePng(image, file, &error)) {
-        QMessageBox::warning(parent, QStringLiteral("Could not save screenshot"), error);
+        QMessageBox::warning(parent, i18n::text("Could not save screenshot"), error);
         return false;
     }
     return true;

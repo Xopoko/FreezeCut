@@ -1,4 +1,5 @@
 #include "capture.h"
+#include "localization.h"
 
 #include <QCursor>
 #include <QGuiApplication>
@@ -26,12 +27,12 @@ void ScreenCapture::capture(bool region, QWidget *portalParent, bool interactive
 #if defined(Q_OS_LINUX)
     if (usesScreenshotPortal()) {
         auto *request = new Portal::Request(this);
-        const auto message = QStringLiteral("Wayland did not provide a screenshot. Check screen capture permissions in system settings.");
+        const auto message = i18n::text("Wayland did not provide a screenshot. Check screen capture permissions in system settings.");
         const auto responseFailure = interactivePortal
-            ? QStringLiteral("The system screenshot picker did not return a screenshot.")
+            ? i18n::text("The system screenshot picker did not return a screenshot.")
             : portalParent
-            ? QStringLiteral("Wayland denied screen capture. Allow FreezeCut to capture the screen in system settings and try again.")
-            : QStringLiteral("Wayland denied screen capture. On the first run, try again from the active FreezeCut window.");
+            ? i18n::text("Wayland denied screen capture. Allow FreezeCut to capture the screen in system settings and try again.")
+            : i18n::text("Wayland denied screen capture. On the first run, try again from the active FreezeCut window.");
         connect(request, &Portal::Request::failed, this, [this, message] { emit failed(message); });
         connect(request, &Portal::Request::responded, this,
                 [this, responseFailure](uint code, const QVariantMap &results) {
@@ -44,7 +45,7 @@ void ScreenCapture::capture(bool region, QWidget *portalParent, bool interactive
                 return;
             }
             if (code != 0) {
-                emit failed(QStringLiteral("Could not get a screenshot from Wayland."));
+                emit failed(i18n::text("Could not get a screenshot from Wayland."));
                 return;
             }
             const QUrl uri(results.value(QStringLiteral("uri")).toString());
@@ -52,7 +53,7 @@ void ScreenCapture::capture(bool region, QWidget *portalParent, bool interactive
             if (uri.isLocalFile())
                 image.load(uri.toLocalFile());
             if (image.isNull()) {
-                emit failed(QStringLiteral("Could not open the screenshot from Wayland."));
+                emit failed(i18n::text("Could not open the screenshot from Wayland."));
                 return;
             }
             image.setDevicePixelRatio(1);
@@ -103,7 +104,7 @@ void ScreenCapture::capture(bool region, QWidget *portalParent, bool interactive
         }
     }
     if (frames.isEmpty())
-        emit failed(QStringLiteral("Could not capture the screen."));
+        emit failed(i18n::text("Could not capture the screen."));
     else
         emit captured(frames, windows);
 }

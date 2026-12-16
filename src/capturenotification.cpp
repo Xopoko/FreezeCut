@@ -1,6 +1,7 @@
 #include "capturenotification.h"
 
 #include "controls.h"
+#include "localization.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -18,6 +19,8 @@
 #include <QStyle>
 #include <QTemporaryFile>
 #include <QUrl>
+
+#include <algorithm>
 
 namespace {
 constexpr int shadow = 10;
@@ -61,6 +64,11 @@ void removeExpiredDrops()
             QFile::remove(file.filePath());
     }
 }
+
+QString dimensions(const QSize &size)
+{
+    return i18n::text("%1 × %2 px  ·  Click to edit").arg(size.width()).arg(size.height());
+}
 } // namespace
 
 CaptureNotification::CaptureNotification()
@@ -75,21 +83,30 @@ CaptureNotification::CaptureNotification()
 #ifdef Q_OS_MACOS
     setAttribute(Qt::WA_MacAlwaysShowToolWindow);
 #endif
-    setWindowTitle(QStringLiteral("FreezeCut — Screenshot"));
-    setAccessibleName(QStringLiteral("Edit screenshot"));
+    setWindowTitle(i18n::text("FreezeCut — Screenshot"));
+    setAccessibleName(i18n::text("Edit screenshot"));
     setCursor(Qt::PointingHandCursor);
     theme::attach(this);
 
-    auto *copy = new Button(Button::Tonal, Icon::Copy, QStringLiteral("Copy"), this);
-    auto *save = new Button(Button::Tonal, Icon::Save, QStringLiteral("Save…"), this);
-    auto *dismiss = new Button(Button::Ghost, Icon::Close, QStringLiteral("Dismiss"), this);
+    auto *copy = new Button(Button::Tonal, Icon::Copy, i18n::text("Copy"), this);
+    auto *save = new Button(Button::Tonal, Icon::Save, i18n::text("Save…"), this);
+    auto *dismiss = new Button(Button::Ghost, Icon::Close, i18n::text("Dismiss"), this);
     dismiss->setCompact(true);
+    const QFontMetrics titles(theme::font(14, theme::Weight::Semibold));
+    const int titleWidth = std::max({titles.horizontalAdvance(i18n::text("Screenshot copied")),
+                                     titles.horizontalAdvance(i18n::text("Screenshot captured")),
+                                     titles.horizontalAdvance(i18n::text("Copied to clipboard"))});
+    const int contentWidth = std::max({212, copy->sizeHint().width() + 6 + save->sizeHint().width(),
+                                       titleWidth + theme::controlHeight,
+                                       QFontMetrics(theme::font(12)).horizontalAdvance(dimensions({99999, 99999})) + 2});
+    setFixedSize(textLeft + contentWidth + padding + shadow, thumbnail.height() + 2 * (padding + shadow));
     const int buttonsTop = thumbnail.bottom() + 1 - theme::controlHeight;
-    copy->setGeometry(QRect(QPoint(textLeft, buttonsTop), copy->sizeHint()));
-    save->setGeometry(QRect(QPoint(copy->geometry().right() + 7, buttonsTop), save->sizeHint()));
-    setFixedSize(textLeft + qMax(212, save->geometry().right() + 1 - textLeft) + padding + shadow,
-                 thumbnail.height() + 2 * (padding + shadow));
-    dismiss->setGeometry(QRect(QPoint(width() - shadow - 6 - theme::controlHeight, shadow + 6), dismiss->sizeHint()));
+    const auto place = [this](Button *button, int x, int y) {
+        button->setGeometry(QStyle::visualRect(layoutDirection(), rect(), QRect(QPoint(x, y), button->sizeHint())));
+    };
+    place(copy, textLeft, buttonsTop);
+    place(save, textLeft + copy->width() + 6, buttonsTop);
+    place(dismiss, width() - shadow - 6 - theme::controlHeight, shadow + 6);
 
     timeout_.setSingleShot(true);
     timeout_.setInterval(6000);
@@ -109,8 +126,8 @@ void CaptureNotification::present(const QImage &image, bool copied)
 
     thumbnail_ = image.scaled(thumbnail.size() * display->devicePixelRatio(),
                               Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    title_ = copied ? QStringLiteral("Screenshot copied") : QStringLiteral("Screenshot captured");
-    details_ = QStringLiteral("%1 × %2 px  ·  Click to edit").arg(image.width()).arg(image.height());
+    title_ = copied ? i18n::text("Screenshot copied") : i18n::text("Screenshot captured");
+    details_ = dimensions(image.size());
     setAccessibleDescription(title_ + QStringLiteral(". ") + details_);
     show();
     update();
@@ -121,7 +138,7 @@ void CaptureNotification::present(const QImage &image, bool copied)
 
 void CaptureNotification::setCopied()
 {
-    title_ = QStringLiteral("Copied to clipboard");
+    title_ = i18n::text("Copied to clipboard");
     setAccessibleDescription(title_ + QStringLiteral(". ") + details_);
     update();
 }
@@ -222,19 +239,23 @@ void CaptureNotification::paintEvent(QPaintEvent *)
 
     painter.save();
     QPainterPath clip;
-    clip.addRoundedRect(thumbnail, theme::radius, theme::radius);
+    const QRect previewArea = QStyle::visualRect(layoutDirection(), rect(), thumbnail);
+    clip.addRoundedRect(previewArea, theme::radius, theme::radius);
     painter.setClipPath(clip);
-    painter.fillRect(thumbnail, colors.stage);
+    painter.fillRect(previewArea, colors.stage);
     QRectF preview(QPointF(), QSizeF(thumbnail_.size()).scaled(thumbnail.size(), Qt::KeepAspectRatio));
-    preview.moveCenter(QRectF(thumbnail).center());
+    preview.moveCenter(QRectF(previewArea).center());
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.drawImage(preview, thumbnail_);
     painter.restore();
 
     painter.setPen(colors.text);
     painter.setFont(theme::font(14, theme::Weight::Semibold));
-    painter.drawText(QRect(textLeft, thumbnail.top(), 184, 21), Qt::AlignVCenter, title_);
+    const int contentWidth = width() - textLeft - padding - shadow;
+    const QRect title(textLeft, thumbnail.top(), contentWidth - 28, 21);
+    painter.drawText(QStyle::visualRect(layoutDirection(), rect(), title), Qt::AlignLeading | Qt::AlignVCenter, title_);
     painter.setPen(colors.textMuted);
     painter.setFont(theme::font(12));
-    painter.drawText(QRect(textLeft, thumbnail.top() + 22, 212, 18), Qt::AlignVCenter, details_);
+    const QRect details(textLeft, thumbnail.top() + 22, contentWidth, 18);
+    painter.drawText(QStyle::visualRect(layoutDirection(), rect(), details), Qt::AlignLeading | Qt::AlignVCenter, details_);
 }

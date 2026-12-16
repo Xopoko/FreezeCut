@@ -101,6 +101,12 @@ try {
         $identity.SetAttribute('Version', $PackageVersion)
         $manifest.SelectSingleNode('/appx:Package/appx:Properties/appx:PublisherDisplayName',
             $namespaces).InnerText = $PublisherDisplayName
+        $languages = $manifest.SelectSingleNode('/appx:Package/appx:Resources', $namespaces)
+        foreach ($catalog in Get-ChildItem -LiteralPath (Join-Path $resources 'i18n') -Filter '*.json' -File) {
+            $resource = $manifest.CreateElement('Resource', $manifest.DocumentElement.NamespaceURI)
+            $resource.SetAttribute('Language', $catalog.BaseName)
+            $null = $languages.AppendChild($resource)
+        }
         $manifest.Save((Join-Path $stage 'AppxManifest.xml'))
 
         Add-Type -AssemblyName System.Drawing

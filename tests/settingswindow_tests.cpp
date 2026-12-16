@@ -1,13 +1,19 @@
 #include "controls.h"
+#include "localization.h"
 #include "settings.h"
 #include "settingswindow.h"
 #include "tailscale.h"
 
+#include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -29,6 +35,8 @@ class SettingsWindowTests : public QObject {
 
 private slots:
     void captureOptionsPersist();
+    void languageSelection();
+    void bundledTranslations();
 #ifdef FREEZECUT_WINDOWS_STORE
     void localStoreSettingsKeepExistingConnections();
 #else
@@ -53,6 +61,8 @@ void SettingsWindowTests::captureOptionsPersist()
     QString loadError;
     const auto loaded = loadSettings(directory.path(), &loadError);
     QVERIFY2(loadError.isEmpty(), qPrintable(loadError));
+    QCOMPARE(loaded.language, QStringLiteral("en"));
+    QCOMPARE(loadLanguage(directory.path()), loaded.language);
     SettingsWindow window(loaded);
     auto *preview = window.findChild<Toggle *>(QStringLiteral("showCaptureNotification"));
     auto *copy = window.findChild<Toggle *>(QStringLiteral("autoCopyScreenshot"));
@@ -76,6 +86,73 @@ void SettingsWindowTests::captureOptionsPersist()
     copy = reopened.findChild<Toggle *>(QStringLiteral("autoCopyScreenshot"));
     QVERIFY(preview && !preview->isChecked());
     QVERIFY(copy && copy->isChecked());
+}
+
+void SettingsWindowTests::languageSelection()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SettingsWindow window(loadDesktopSettings(directory.path()));
+    auto *language = window.findChild<QComboBox *>(QStringLiteral("language"));
+    auto *save = buttonWithText(window, QStringLiteral("Save"));
+    QVERIFY(language && save);
+    QCOMPARE(language->currentText(), QStringLiteral("English"));
+    language->setCurrentIndex(language->findData(QStringLiteral("ru")));
+    connect(&window, &SettingsWindow::saveRequested, this, [&](const AppSettings &settings, bool) {
+        QVERIFY(saveDesktopSettings(settings, directory.path()));
+    });
+    save->click();
+    const QString code = loadLanguage(directory.path());
+    QCOMPARE(code, QStringLiteral("ru"));
+    auto settings = loadDesktopSettings(directory.path());
+    QCOMPARE(settings.language, code);
+    {
+        const auto translator = i18n::install(code);
+        SettingsWindow reopened(settings);
+        QCOMPARE(reopened.windowTitle(), QStringLiteral("Настройки — FreezeCut"));
+        QVERIFY(buttonWithText(reopened, QStringLiteral("Сохранить")));
+        QCOMPARE(i18n::text("Untranslated"), QStringLiteral("Untranslated"));
+    }
+    settings.language = QStringLiteral("unknown");
+    QVERIFY(saveDesktopSettings(settings, directory.path()));
+    QCOMPARE(loadLanguage(directory.path()), QStringLiteral("en"));
+    QCOMPARE(loadDesktopSettings(directory.path()).language, QStringLiteral("en"));
+    const auto english = i18n::install(loadLanguage(directory.path()));
+    QCOMPARE(i18n::text("Settings"), QStringLiteral("Settings"));
+}
+
+void SettingsWindowTests::bundledTranslations()
+{
+    const auto placeholders = [](const QString &text) {
+        static const QRegularExpression pattern(QStringLiteral("%[1-9][0-9]*"));
+        QStringList result;
+        auto matches = pattern.globalMatch(text);
+        while (matches.hasNext())
+            result.append(matches.next().captured());
+        result.sort();
+        return result;
+    };
+    QStringList keys;
+    for (const auto &code : i18n::languages()) {
+        if (code == QStringLiteral("en"))
+            continue;
+        const auto translator = i18n::install(code);
+        QVERIFY2(translator && !translator->isEmpty(), qPrintable(code));
+        QCOMPARE(QApplication::isRightToLeft(), code == QStringLiteral("ar") || code == QStringLiteral("he"));
+        QFile file(QStringLiteral(":/i18n/%1.json").arg(code));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto messages = QJsonDocument::fromJson(file.readAll()).object();
+        if (keys.isEmpty())
+            keys = messages.keys();
+        QCOMPARE(messages.keys(), keys);
+        for (const auto &key : keys) {
+            const QString value = messages.value(key).toString();
+            QVERIFY2(!value.trimmed().isEmpty() && placeholders(key) == placeholders(value),
+                     qPrintable(code + QStringLiteral(" / ") + key));
+        }
+    }
+    const auto english = i18n::install(QStringLiteral("en"));
+    QVERIFY(!QApplication::isRightToLeft());
 }
 
 #ifdef FREEZECUT_WINDOWS_STORE

@@ -1,10 +1,10 @@
 #include "application.h"
+#include "localization.h"
 #include "singleinstance.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
-#include <QLocale>
 #include <QMessageBox>
 #include <QTextStream>
 
@@ -127,8 +127,8 @@ int main(int argc, char **argv)
 #if defined(Q_OS_MACOS)
     qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
 #endif
-    QLocale::setDefault(QLocale(QLocale::English));
     QApplication app(argc, argv);
+    const auto translator = i18n::install(loadLanguage(defaultSettingsDirectory()));
     QApplication::setApplicationDisplayName(QStringLiteral("FreezeCut"));
 #ifdef FREEZECUT_LINUX_SNAP
     QApplication::setDesktopFileName(qEnvironmentVariable("SNAP_INSTANCE_NAME", QStringLiteral("freezecut"))

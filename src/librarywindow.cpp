@@ -3,6 +3,7 @@
 #include "controls.h"
 #include "imageactions.h"
 #include "libraryclient.h"
+#include "localization.h"
 #include "pngexport.h"
 #include "theme.h"
 
@@ -44,24 +45,24 @@ constexpr QSize thumbnailBounds(480, 300);
 QString itemTitle(const LibraryItem &item)
 {
     if (item.kind == QStringLiteral("full")) {
-        return QStringLiteral("Full screen");
+        return i18n::text("Full screen");
     }
     if (item.kind == QStringLiteral("region")) {
-        return QStringLiteral("Region");
+        return i18n::text("Region");
     }
-    return QStringLiteral("Screenshot");
+    return i18n::text("Screenshot");
 }
 
 QString itemTime(const LibraryItem &item)
 {
     const QDateTime local = item.capturedAt.toLocalTime();
     const QDate today = QDate::currentDate();
-    const QString time = local.toString(QStringLiteral("HH:mm"));
+    const QString time = QLocale().toString(local.time(), QLocale::ShortFormat);
     if (local.date() == today) {
-        return QStringLiteral("Today, %1").arg(time);
+        return i18n::text("Today, %1").arg(time);
     }
     if (local.date() == today.addDays(-1)) {
-        return QStringLiteral("Yesterday, %1").arg(time);
+        return i18n::text("Yesterday, %1").arg(time);
     }
     if (local.date().year() == today.year()) {
         return QLocale().toString(local, QStringLiteral("d MMM, HH:mm"));
@@ -221,18 +222,19 @@ public:
         const int titleWidth = QFontMetrics(titleFont).horizontalAdvance(title);
         painter->setFont(titleFont);
         painter->setPen(c.text);
-        painter->drawText(QRectF(card.left() + 1, textTop, textWidth, 18), Qt::AlignLeft | Qt::AlignVCenter, title);
+        const int alignment = Qt::AlignVCenter | Qt::AlignAbsolute | (view->isRightToLeft() ? Qt::AlignRight : Qt::AlignLeft);
+        painter->drawText(QRectF(card.left() + 1, textTop, textWidth, 18), alignment, title);
         painter->setFont(metaFont);
         painter->setPen(c.textMuted);
-        const int sizeLeft = titleWidth + 8;
-        painter->drawText(QRectF(card.left() + 1 + sizeLeft, textTop, textWidth - sizeLeft, 18),
-                          Qt::AlignLeft | Qt::AlignVCenter,
-                          QFontMetrics(metaFont).elidedText(itemSize(item), Qt::ElideRight, textWidth - sizeLeft));
+        const int sizeWidth = textWidth - titleWidth - 8;
+        const qreal sizeLeft = card.left() + 1 + (view->isRightToLeft() ? 0 : titleWidth + 8);
+        painter->drawText(QRectF(sizeLeft, textTop, sizeWidth, 18), alignment | Qt::TextForceLeftToRight,
+                          QFontMetrics(metaFont).elidedText(itemSize(item), Qt::ElideRight, sizeWidth));
         QString meta = itemTime(item);
         if (!item.device.isEmpty()) {
             meta += QStringLiteral("  ·  ") + item.device;
         }
-        painter->drawText(QRectF(card.left() + 1, textTop + 19, textWidth, 17), Qt::AlignLeft | Qt::AlignVCenter,
+        painter->drawText(QRectF(card.left() + 1, textTop + 19, textWidth, 17), alignment,
                           QFontMetrics(metaFont).elidedText(meta, Qt::ElideRight, textWidth));
         painter->restore();
     }
@@ -345,7 +347,7 @@ public:
         setAlignment(Qt::AlignCenter);
         setWidget(holder);
         holder->setAutoFillBackground(false);
-        canvas->setAccessibleName(QStringLiteral("Screenshot preview"));
+        canvas->setAccessibleName(i18n::text("Screenshot preview"));
     }
 
     void setImage(QImage image)
@@ -429,7 +431,7 @@ struct LibraryWindow::Ui {
     Ui(LibraryWindow &owner, LibraryClient &primary, LibraryClient *shared)
         : window(owner), primary(primary), shared(shared), client(&primary)
     {
-        window.setWindowTitle(QStringLiteral("Library — FreezeCut"));
+        window.setWindowTitle(i18n::text("Library — FreezeCut"));
         window.setMinimumSize(560, 420);
         window.resize(980, 700);
 
@@ -488,8 +490,8 @@ struct LibraryWindow::Ui {
         });
         addShortcut(QKeySequence::Save, [this] { saveImage(); });
         // Arrow keys belong to the grid while it is showing, so these only apply inside the viewer.
-        addShortcut(QKeySequence(Qt::Key_Left), [this] { step(-1); }, viewerPage);
-        addShortcut(QKeySequence(Qt::Key_Right), [this] { step(1); }, viewerPage);
+        addShortcut(QKeySequence(Qt::Key_Left), [this] { step(window.isRightToLeft() ? 1 : -1); }, viewerPage);
+        addShortcut(QKeySequence(Qt::Key_Right), [this] { step(window.isRightToLeft() ? -1 : 1); }, viewerPage);
         addShortcut(QKeySequence(Qt::Key_0), [this] { setViewerFit(true); }, viewerPage);
         addShortcut(QKeySequence(Qt::Key_1), [this] { setViewerFit(false); }, viewerPage);
     }
@@ -596,28 +598,28 @@ struct LibraryWindow::Ui {
         auto *header = new QHBoxLayout(bar);
         header->setContentsMargins(20, 0, 12, 0);
         header->setSpacing(4);
-        header->addWidget(theme::label(QStringLiteral("Library"), "barTitle", bar));
+        header->addWidget(theme::label(i18n::text("Library"), "barTitle", bar));
         header->addSpacing(12);
         if (shared) {
-            auto *source = new Segmented({QStringLiteral("This device"), QStringLiteral("Shared")}, bar);
+            auto *source = new Segmented({i18n::text("This device"), i18n::text("Shared")}, bar);
             source->setObjectName(QStringLiteral("librarySource"));
-            source->setAccessibleName(QStringLiteral("Screenshot source"));
+            source->setAccessibleName(i18n::text("Screenshot source"));
             header->addWidget(source);
             header->addSpacing(8);
             QObject::connect(source, &Segmented::currentChanged, &context, [this](int index) {
                 setSource(index == 0 ? primary : *shared);
             });
         }
-        listCaption = theme::label({}, "caption", bar);
+        listCaption = new ElidedLabel("caption", bar);
         header->addWidget(listCaption, 1);
         refreshButton = new Button(Button::Ghost, Icon::Refresh, {}, bar);
-        refreshButton->setToolTip(QStringLiteral("Refresh  ·  ") + QKeySequence(QKeySequence::Refresh).toString(QKeySequence::NativeText));
-        refreshButton->setAccessibleName(QStringLiteral("Refresh"));
+        refreshButton->setToolTip(i18n::text("Refresh") + QStringLiteral("  ·  ") + QKeySequence(QKeySequence::Refresh).toString(QKeySequence::NativeText));
+        refreshButton->setAccessibleName(i18n::text("Refresh"));
         QObject::connect(refreshButton, &QPushButton::clicked, &context, [this] { refresh(); });
         header->addWidget(refreshButton);
         auto *settingsButton = new Button(Button::Ghost, Icon::Settings, {}, bar);
-        settingsButton->setToolTip(QStringLiteral("Library settings"));
-        settingsButton->setAccessibleName(QStringLiteral("Settings"));
+        settingsButton->setToolTip(i18n::text("Library settings"));
+        settingsButton->setAccessibleName(i18n::text("Settings"));
         QObject::connect(settingsButton, &QPushButton::clicked, &window, &LibraryWindow::settingsRequested);
         header->addWidget(settingsButton);
         column->addWidget(bar);
@@ -635,7 +637,7 @@ struct LibraryWindow::Ui {
         listContent->addWidget(listState);
 
         grid = new LibraryGrid(listContent);
-        grid->setAccessibleName(QStringLiteral("Screenshots"));
+        grid->setAccessibleName(i18n::text("Screenshots"));
         model = new LibraryModel(grid);
         grid->setModel(model);
         grid->setItemDelegate(new LibraryDelegate(grid));
@@ -657,8 +659,8 @@ struct LibraryWindow::Ui {
         auto *row = new QHBoxLayout(bar);
         row->setContentsMargins(10, 0, 12, 0);
         row->setSpacing(4);
-        auto *back = new Button(Button::Ghost, Icon::Back, QStringLiteral("Library"), bar);
-        back->setToolTip(QStringLiteral("Back to all screenshots  ·  Esc"));
+        auto *back = new Button(Button::Ghost, Icon::Back, i18n::text("Library"), bar);
+        back->setToolTip(i18n::text("Back to all screenshots  ·  Esc"));
         QObject::connect(back, &QPushButton::clicked, &context, [this] { showList(); });
         row->addWidget(back);
         row->addWidget(separator(bar));
@@ -676,19 +678,19 @@ struct LibraryWindow::Ui {
 
         previousButton = new Button(Button::Ghost, Icon::Back, {}, bar);
         nextButton = new Button(Button::Ghost, Icon::Forward, {}, bar);
-        previousButton->setToolTip(QStringLiteral("Previous screenshot  ·  ←"));
-        nextButton->setToolTip(QStringLiteral("Next screenshot  ·  →"));
-        previousButton->setAccessibleName(QStringLiteral("Previous screenshot"));
-        nextButton->setAccessibleName(QStringLiteral("Next screenshot"));
+        previousButton->setToolTip(i18n::text("Previous screenshot  ·  ←"));
+        nextButton->setToolTip(i18n::text("Next screenshot  ·  →"));
+        previousButton->setAccessibleName(i18n::text("Previous screenshot"));
+        nextButton->setAccessibleName(i18n::text("Next screenshot"));
         QObject::connect(previousButton, &QPushButton::clicked, &context, [this] { step(-1); });
         QObject::connect(nextButton, &QPushButton::clicked, &context, [this] { step(1); });
         row->addWidget(previousButton);
         row->addWidget(nextButton);
         row->addSpacing(8);
-        zoomMode = new Segmented({QStringLiteral("Fit"), QStringLiteral("100%")}, bar);
-        zoomMode->setFixedWidth(124);
-        zoomMode->setAccessibleName(QStringLiteral("Zoom"));
-        zoomMode->setToolTip(QStringLiteral("Fit  ·  0     Actual size  ·  1"));
+        zoomMode = new Segmented({i18n::text("Fit"), QStringLiteral("100%")}, bar);
+        zoomMode->setFixedWidth(std::max(124, zoomMode->sizeHint().width() - 24));
+        zoomMode->setAccessibleName(i18n::text("Zoom"));
+        zoomMode->setToolTip(i18n::text("Fit  ·  0     Actual size  ·  1"));
         QObject::connect(zoomMode, &Segmented::currentChanged, &context, [this](int index) { imageView->setFit(index == 0); });
         row->addWidget(zoomMode);
         row->addSpacing(8);
@@ -710,9 +712,10 @@ struct LibraryWindow::Ui {
         viewerContent->addWidget(imageView);
         viewerToast = new Notice(area);
         QObject::connect(actions, &ImageActions::notice, viewerToast, &Notice::flash);
-        const auto place = [this, area, back] {
-            back->setCompact(area->width() < 660);
-            actions->setCompact(area->width() < 760);
+        const int fullWidth = std::max(760, row->minimumSize().width() + 54);
+        const auto place = [this, area, back, fullWidth] {
+            back->setCompact(area->width() < fullWidth - 100);
+            actions->setCompact(area->width() < fullWidth);
             viewerContent->setGeometry(area->rect());
             if (viewerToast->isVisible()) {
                 const QSize size = viewerToast->sizeFor(std::min(area->width() - 32, 480));
@@ -760,7 +763,7 @@ struct LibraryWindow::Ui {
         refreshButton->setEnabled(false);
         listBanner->setMessage({});
         if (first && model->rowCount() == 0) {
-            setListState(Icon::Refresh, QStringLiteral("Loading screenshots…"), {});
+            setListState(Icon::Refresh, i18n::text("Loading screenshots…"), {});
             listCaption->clear();
         }
         const quint64 source = sourceGeneration;
@@ -777,7 +780,7 @@ struct LibraryWindow::Ui {
             }
             if (!error.isEmpty()) {
                 if (model->rowCount() == 0) {
-                    setListState(Icon::Warning, QStringLiteral("Couldn’t load screenshots"), error, QStringLiteral("Try again"));
+                    setListState(Icon::Warning, i18n::text("Couldn’t load screenshots"), error, i18n::text("Try again"));
                 } else {
                     listBanner->setMessage(error);
                 }
@@ -806,9 +809,9 @@ struct LibraryWindow::Ui {
             }
             if (model->rowCount() == 0) {
                 const QString details = client->isLocalHistory()
-                    ? QStringLiteral("Take a screenshot to see it here.")
-                    : QStringLiteral("Screenshots uploaded from connected devices appear here.");
-                setListState(Icon::Region, QStringLiteral("No screenshots yet"),
+                    ? i18n::text("Take a screenshot to see it here.")
+                    : i18n::text("Screenshots uploaded from connected devices appear here.");
+                setListState(Icon::Region, i18n::text("No screenshots yet"),
                              details);
             } else {
                 listContent->setCurrentWidget(grid);
@@ -841,12 +844,11 @@ struct LibraryWindow::Ui {
         QStringList parts;
         const int count = model->rowCount();
         if (count > 0) {
-            parts << (nextCursor.isEmpty() ? QStringLiteral("%n screenshot(s)") : QStringLiteral("%n+ screenshots"))
-                         .replace(QStringLiteral("%n"), QString::number(count))
-                         .replace(QStringLiteral("(s)"), count == 1 ? QString() : QStringLiteral("s"));
+            const QString total = QString::number(count) + (nextCursor.isEmpty() ? QString() : QStringLiteral("+"));
+            parts << i18n::text("Screenshots: %1").arg(total);
         }
         if (pendingUploads > 0) {
-            parts << QStringLiteral("%1 waiting to upload").arg(pendingUploads);
+            parts << i18n::text("%1 waiting to upload").arg(pendingUploads);
         }
         listCaption->setText(parts.join(QStringLiteral("  ·  ")));
     }
@@ -902,7 +904,7 @@ struct LibraryWindow::Ui {
     {
         const bool local = client->isLocalHistory();
         pendingUploads = local ? 0 : pending;
-        syncBanner->setMessage(local || error.isEmpty() ? error : QStringLiteral("Sync paused: %1").arg(error));
+        syncBanner->setMessage(local || error.isEmpty() ? error : i18n::text("Sync paused: %1").arg(error));
         updateCaption();
     }
 
@@ -965,7 +967,7 @@ struct LibraryWindow::Ui {
         const quint64 generation = ++viewerGeneration;
         actions->stopScan();
         viewerContent->setCurrentWidget(viewerState);
-        viewerState->set(Icon::Refresh, QStringLiteral("Loading full-size screenshot…"), {});
+        viewerState->set(Icon::Refresh, i18n::text("Loading full-size screenshot…"), {});
         actions->setEnabled(false);
         zoomMode->setEnabled(false);
         client->image(openedItem.id, false, &context, [this, generation](QImage image, QString error) {
@@ -973,9 +975,9 @@ struct LibraryWindow::Ui {
                 return;
             }
             if (!error.isEmpty() || image.isNull()) {
-                viewerState->set(Icon::Warning, QStringLiteral("Couldn’t open this screenshot"),
-                                 error.isEmpty() ? QStringLiteral("The library returned an image FreezeCut can’t read.") : error,
-                                 QStringLiteral("Try again"));
+                viewerState->set(Icon::Warning, i18n::text("Couldn’t open this screenshot"),
+                                 error.isEmpty() ? i18n::text("The library returned an image FreezeCut can’t read.") : error,
+                                 i18n::text("Try again"));
                 return;
             }
             viewerContent->setCurrentWidget(imageView);
@@ -995,14 +997,14 @@ struct LibraryWindow::Ui {
     {
         if (imageReady()) {
             QApplication::clipboard()->setImage(imageView->image());
-            viewerToast->flash(QStringLiteral("Copied to clipboard"));
+            viewerToast->flash(i18n::text("Copied to clipboard"));
         }
     }
 
     void saveImage()
     {
         if (imageReady() && saveImageAs(&window, imageView->image(), openedItem.capturedAt)) {
-            viewerToast->flash(QStringLiteral("Screenshot saved"));
+            viewerToast->flash(i18n::text("Screenshot saved"));
         }
     }
 };

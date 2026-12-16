@@ -41,11 +41,13 @@ struct AppSettings {
     HostedLibrarySettings hostedLibrary;
     bool autoCopyScreenshot = true;
     bool showCaptureNotification = true;
+    QString language = QStringLiteral("en");
 
     bool operator==(const AppSettings &) const = default;
 };
 
 QString defaultSettingsDirectory();
+QString loadLanguage(const QString &directory);
 bool welcomeCompleted(const QString &directory);
 bool markWelcomeCompleted(const QString &directory);
 QString defaultHostedLibraryDirectory(const QString &settingsDirectory = defaultSettingsDirectory());

@@ -1,4 +1,5 @@
 #include "tailscale.h"
+#include "localization.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -78,7 +79,7 @@ TailscaleStatus stoppedStatus(QString message)
 
 TailscaleStatus unavailableStatus()
 {
-    return stoppedStatus(QStringLiteral("Could not check Tailscale. Open Tailscale, connect, and try again."));
+    return stoppedStatus(i18n::text("Could not check Tailscale. Open Tailscale, connect, and try again."));
 }
 }
 
@@ -136,7 +137,7 @@ bool TailscaleStatus::operator==(const TailscaleStatus &other) const
 
 TailscaleMonitor::TailscaleMonitor(QObject *parent) : QObject(parent)
 {
-    status_.message = QStringLiteral("Checking Tailscale…");
+    status_.message = i18n::text("Checking Tailscale…");
     process_.setStandardErrorFile(QProcess::nullDevice());
 #ifdef Q_OS_WIN
     process_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
@@ -197,7 +198,7 @@ void TailscaleMonitor::refresh()
     if (program.isEmpty()) {
         TailscaleStatus status;
         status.state = TailscaleState::Missing;
-        status.message = QStringLiteral("Install Tailscale to connect your devices over the internet.");
+        status.message = i18n::text("Install Tailscale to connect your devices over the internet.");
         publish(std::move(status));
         return;
     }
@@ -240,15 +241,15 @@ TailscaleStatus TailscaleMonitor::parseStatus(const QByteArray &output, const QS
     const auto object = QJsonDocument::fromJson(output).object();
     const QString backend = object.value(QStringLiteral("BackendState")).toString();
     if (backend == QStringLiteral("NeedsLogin"))
-        return stoppedStatus(QStringLiteral("Open Tailscale and sign in on this device."));
+        return stoppedStatus(i18n::text("Open Tailscale and sign in on this device."));
     if (backend == QStringLiteral("NeedsMachineAuth"))
-        return stoppedStatus(QStringLiteral("Approve this device in Tailscale, then try again."));
+        return stoppedStatus(i18n::text("Approve this device in Tailscale, then try again."));
     if (backend.isEmpty())
         return unavailableStatus();
     if (backend != QStringLiteral("Running"))
-        return stoppedStatus(QStringLiteral("Open Tailscale and connect on this device."));
+        return stoppedStatus(i18n::text("Open Tailscale and connect on this device."));
     if (!object.value(QStringLiteral("TUN")).toBool())
-        return stoppedStatus(QStringLiteral("Connect Tailscale using its system VPN on this device."));
+        return stoppedStatus(i18n::text("Connect Tailscale using its system VPN on this device."));
 
     TailscaleStatus status;
     const auto self = object.value(QStringLiteral("Self")).toObject();
@@ -258,7 +259,7 @@ TailscaleStatus TailscaleMonitor::parseStatus(const QByteArray &output, const QS
             status.localAddresses.append(address);
     }
     if (status.localAddresses.isEmpty())
-        return stoppedStatus(QStringLiteral("Tailscale is connecting. Wait a moment and try again."));
+        return stoppedStatus(i18n::text("Tailscale is connecting. Wait a moment and try again."));
     status.localAddresses.removeDuplicates();
     status.localAddresses.sort();
     // The canonical IPv4 strings sort before the IPv6 strings. Prefer IPv4 when available.
@@ -279,7 +280,7 @@ TailscaleStatus TailscaleMonitor::parseStatus(const QByteArray &output, const QS
     status.peerAddresses.removeDuplicates();
     status.peerAddresses.sort();
     status.state = TailscaleState::Ready;
-    status.message = QStringLiteral("Tailscale is connected.");
+    status.message = i18n::text("Tailscale is connected.");
     status.validUntil.setRemainingTime(checkIntervalMs + checkTimeoutMs);
     return status;
 }

@@ -2,6 +2,7 @@
 
 #include "libraryprotocol.h"
 #include "libraryserver.h"
+#include "localization.h"
 #include "tailrelay.h"
 #include "tailscale.h"
 
@@ -45,13 +46,13 @@ QString responseError(QNetworkReply *reply)
 {
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (status == 401 || status == 403)
-        return QStringLiteral("Library access was denied. Check the device's library configuration.");
+        return i18n::text("Library access was denied. Check the device's library configuration.");
     if (status == 404)
-        return QStringLiteral("The screenshot is no longer available.");
+        return i18n::text("The screenshot is no longer available.");
     if (status >= 400)
-        return QStringLiteral("The library server returned HTTP %1.").arg(status);
+        return i18n::text("The library server returned HTTP %1.").arg(status);
     return reply->error() == QNetworkReply::NoError ? QString{}
-        : QStringLiteral("Could not reach the shared library. Check that the library server is running and reachable.");
+        : i18n::text("Could not reach the shared library. Check that the library server is running and reachable.");
 }
 
 struct Download {
@@ -106,7 +107,7 @@ struct LibraryClient::State : QObject {
         connect(&retry, &QTimer::timeout, this, [this] { pump(); });
         timeout.setSingleShot(true);
         connect(&timeout, &QTimer::timeout, this, [this] {
-            failTunnel(QStringLiteral("The SSH connection to the library timed out."));
+            failTunnel(i18n::text("The SSH connection to the library timed out."));
             ssh.kill();
         });
         ssh.setProgram(sshProgram());
@@ -125,17 +126,17 @@ struct LibraryClient::State : QObject {
                 timeout.stop();
                 deliverTunnel({});
             } else if (handshake.size() > 4096) {
-                failTunnel(QStringLiteral("Unexpected response from the private SSH connection."));
+                failTunnel(i18n::text("Unexpected response from the private SSH connection."));
                 ssh.kill();
             }
         });
         connect(&ssh, &QProcess::readyReadStandardError, this, [this] { ssh.readAllStandardError(); });
         connect(&ssh, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart)
-                failTunnel(QStringLiteral("Could not start OpenSSH for the library."));
+                failTunnel(i18n::text("Could not start OpenSSH for the library."));
         });
         connect(&ssh, &QProcess::finished, this, [this] {
-            failTunnel(QStringLiteral("Could not connect to the library using the configured SSH host."));
+            failTunnel(i18n::text("Could not connect to the library using the configured SSH host."));
         });
     }
 
@@ -290,7 +291,7 @@ struct LibraryClient::State : QObject {
     {
 #ifdef FREEZECUT_MAC_APP_STORE
         if (transport == LibraryTransport::Ssh)
-            return QStringLiteral("SSH libraries require the direct download of FreezeCut.");
+            return i18n::text("SSH libraries require the direct download of FreezeCut.");
 #endif
         if (!connectionError.isEmpty())
             return connectionError;
@@ -302,7 +303,7 @@ struct LibraryClient::State : QObject {
             const bool matchesHost = hosted.port == port && hosted.token.toLatin1() == token;
             if ((forHostedLibrary || matchesHost) && (!matchesHost || !hosted.enabled
                 || !LibraryServer::isRunning(hosted.directory)))
-                return QStringLiteral("Open FreezeCut on the computer that hosts the library.");
+                return i18n::text("Open FreezeCut on the computer that hosts the library.");
         }
         return {};
     }
@@ -311,14 +312,14 @@ struct LibraryClient::State : QObject {
     {
         if (status.state != TailscaleState::Ready)
             return status.message;
-        return QStringLiteral("The library computer is not reachable in Tailscale. Check that both devices "
+        return i18n::text("The library computer is not reachable in Tailscale. Check that both devices "
                               "are connected to the same Tailscale network.");
     }
 
     void ensureConnection(Ready callback)
     {
         if (token.isEmpty()) {
-            callback(0, QStringLiteral("This device has no shared library configuration."));
+            callback(0, i18n::text("This device has no shared library configuration."));
             return;
         }
         const QString error = connectionProblem();
@@ -332,7 +333,7 @@ struct LibraryClient::State : QObject {
                 if (relay->listen())
                     callback(relay->port(), {});
                 else
-                    callback(0, QStringLiteral("Could not open the private library connection."));
+                    callback(0, i18n::text("Could not open the private library connection."));
             } else {
                 if (tailWaiting.isEmpty())
                     QTimer::singleShot(0, tailscale.get(), &TailscaleMonitor::refresh);
@@ -350,7 +351,7 @@ struct LibraryClient::State : QObject {
 
         QTcpServer reservation;
         if (!reservation.listen(QHostAddress::LocalHost, 0)) {
-            failTunnel(QStringLiteral("Could not reserve a local port for the library connection."));
+            failTunnel(i18n::text("Could not reserve a local port for the library connection."));
             return;
         }
         localPort = reservation.serverPort();
@@ -412,7 +413,7 @@ struct LibraryClient::State : QObject {
         if (error.isEmpty() && source.isEmpty())
             error = tailscaleProblem(status);
         if (!tailWaiting.isEmpty() && error.isEmpty() && !relay->listen())
-            error = QStringLiteral("Could not open the private library connection.");
+            error = i18n::text("Could not open the private library connection.");
         const quint16 local = error.isEmpty() ? relay->port() : 0;
         for (const auto &callback : std::exchange(tailWaiting, {})) {
             if (!guard)
@@ -483,7 +484,7 @@ struct LibraryClient::State : QObject {
                 result->bytes += reply->read(limit + 1 - result->bytes.size());
                 if (result->bytes.size() > limit) {
                     result->bytes.clear();
-                    result->error = QStringLiteral("The library response exceeded the download limit.");
+                    result->error = i18n::text("The library response exceeded the download limit.");
                     reply->abort();
                 }
             };
@@ -555,14 +556,14 @@ struct LibraryClient::State : QObject {
         const QDir folder(QDir(queue).filePath(activeId));
         QFile metadata(folder.filePath(QStringLiteral("metadata.json")));
         if (!metadata.open(QIODevice::ReadOnly) || metadata.size() > 4096) {
-            uploadFinished(QStringLiteral("A queued screenshot is missing its metadata."));
+            uploadFinished(i18n::text("A queued screenshot is missing its metadata."));
             return;
         }
         const auto object = QJsonDocument::fromJson(metadata.readAll()).object();
         const QString part = thumbnail ? QStringLiteral("thumbnail") : QStringLiteral("image");
         auto file = std::make_unique<QFile>(folder.filePath(part + QStringLiteral(".png")));
         if (!file->open(QIODevice::ReadOnly)) {
-            uploadFinished(QStringLiteral("A queued screenshot file could not be read."));
+            uploadFinished(i18n::text("A queued screenshot file could not be read."));
             return;
         }
         auto uploadRequest = request(local, QStringLiteral("/v1/screenshots/%1/%2").arg(activeId, part));
@@ -586,7 +587,7 @@ struct LibraryClient::State : QObject {
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             QString error = responseError(reply);
             if (error.isEmpty() && code != 201 && code != 204)
-                error = QStringLiteral("The library did not acknowledge the screenshot upload.");
+                error = i18n::text("The library did not acknowledge the screenshot upload.");
             reply->deleteLater();
             if (error.isEmpty() && !thumbnail)
                 upload(local, true);
@@ -603,7 +604,7 @@ struct LibraryClient::State : QObject {
                 QDir(QDir(queue).filePath(sent)).removeRecursively();
                 emit owner.libraryChanged();
             } else {
-                error = QStringLiteral("The screenshot was uploaded, but its local queue entry could not be removed.");
+                error = i18n::text("The screenshot was uploaded, but its local queue entry could not be removed.");
             }
         }
         active.reset();
@@ -754,7 +755,7 @@ void LibraryClient::list(const QString &cursor, QObject *context, ListCallback c
         }
         const auto page = QJsonDocument::fromJson(response.bytes).object();
         if (!page.value(QStringLiteral("items")).isArray()) {
-            callback({}, {}, QStringLiteral("The library returned an invalid screenshot list."));
+            callback({}, {}, i18n::text("The library returned an invalid screenshot list."));
             return;
         }
         QList<LibraryItem> items;
@@ -775,7 +776,7 @@ void LibraryClient::list(const QString &cursor, QObject *context, ListCallback c
 void LibraryClient::image(const QString &id, bool thumbnail, QObject *context, ImageCallback callback)
 {
     if (!isScreenshotId(id)) {
-        callback({}, QStringLiteral("Invalid screenshot ID."));
+        callback({}, i18n::text("Invalid screenshot ID."));
         return;
     }
     const QPointer<QObject> guard(context);
@@ -803,7 +804,7 @@ void LibraryClient::image(const QString &id, bool thumbnail, QObject *context, I
             const QImage image = decoded->result();
             decoded->deleteLater();
             if (guard)
-                callback(image, image.isNull() ? QStringLiteral("The library image could not be decoded.") : QString{});
+                callback(image, image.isNull() ? i18n::text("The library image could not be decoded.") : QString{});
         });
         decoded->setFuture(QtConcurrent::run([bytes = std::move(response.bytes)] { return QImage::fromData(bytes); }));
     });

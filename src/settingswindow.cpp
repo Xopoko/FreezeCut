@@ -1,6 +1,7 @@
 #include "settingswindow.h"
 
 #include "controls.h"
+#include "localization.h"
 #include "platform/autostart.h"
 #include "settings.h"
 #include "shortcuts.h"
@@ -8,6 +9,7 @@
 #include "theme.h"
 
 #include <QClipboard>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -29,6 +31,12 @@ namespace {
 
 constexpr auto settingsRules = R"(
     QWidget#footer { background: @surface; border-top: 1px solid @border; }
+    QComboBox#language {
+        color: @text; background: @control; border: 1px solid @border;
+        border-radius: 7px; padding: 5px 10px; font-size: 13px;
+    }
+    QComboBox#language:hover { background: @controlHover; }
+    QComboBox#language:focus { border-color: @accent; }
 )";
 
 QString regionKeys(bool system)
@@ -40,12 +48,12 @@ QString regionKeys(bool system)
 QString takeoverDetails()
 {
 #if defined(Q_OS_WIN)
-    return QStringLiteral("While FreezeCut is running, %1 opens region capture in place of Windows Search.").arg(regionKeys(true));
+    return i18n::text("While FreezeCut is running, %1 opens region capture in place of Windows Search.").arg(regionKeys(true));
 #elif defined(Q_OS_MACOS)
-    return QStringLiteral("First turn off Screenshot and recording options in System Settings → Keyboard → "
+    return i18n::text("First turn off Screenshot and recording options in System Settings → Keyboard → "
                           "Keyboard Shortcuts → Screenshots.");
 #else
-    return QStringLiteral("If another app uses %1, free it in your desktop’s keyboard settings.").arg(regionKeys(true));
+    return i18n::text("If another app uses %1, free it in your desktop’s keyboard settings.").arg(regionKeys(true));
 #endif
 }
 
@@ -79,7 +87,8 @@ public:
         layout->setContentsMargins(0, 9, 0, 9);
         layout->setSpacing(16);
         auto *caption = theme::label(title, "body", row);
-        caption->setFixedWidth(118);
+        caption->setFixedWidth(132);
+        caption->setWordWrap(true);
         caption->setBuddy(field);
         layout->addWidget(caption);
         field->setParent(row);
@@ -203,7 +212,7 @@ struct SettingsWindow::Ui {
     Ui(SettingsWindow &dialog, const AppSettings &settings)
         : dialog(dialog), saved(settings), hostDraft(settings.hostedLibrary)
     {
-        dialog.setWindowTitle(QStringLiteral("Settings — FreezeCut"));
+        dialog.setWindowTitle(i18n::text("Settings — FreezeCut"));
         dialog.setMinimumWidth(540);
         dialog.setObjectName(QStringLiteral("surface"));
         auto *root = new QVBoxLayout(&dialog);
@@ -219,7 +228,30 @@ struct SettingsWindow::Ui {
         auto *column = new QVBoxLayout(page);
         column->setContentsMargins(28, 24, 28, 28);
         column->setSpacing(0);
-        column->addWidget(theme::label(QStringLiteral("Settings"), "title", page));
+        auto *header = new QHBoxLayout;
+        header->setSpacing(10);
+        header->addWidget(theme::label(i18n::text("Settings"), "title", page));
+        header->addStretch();
+        language = new QComboBox(page);
+        language->setObjectName(QStringLiteral("language"));
+        for (const auto &code : i18n::languages())
+            language->addItem(i18n::languageName(code), code);
+        language->setCurrentIndex(std::max(0, language->findData(saved.language)));
+        const QString restartHint = i18n::text("Changes apply after FreezeCut restarts.");
+        language->setToolTip(restartHint);
+        auto *label = theme::label(i18n::text("Language"), "body", page);
+        label->setBuddy(language);
+        language->setAccessibleName(label->text());
+        header->addWidget(label);
+        header->addWidget(language);
+        column->addLayout(header);
+        auto *restart = paragraph(restartHint, "caption", page);
+        restart->setAlignment(Qt::AlignTrailing);
+        restart->hide();
+        column->addWidget(restart);
+        QObject::connect(language, &QComboBox::currentIndexChanged, &dialog, [this, restart] {
+            restart->setVisible(language->currentData().toString() != saved.language);
+        });
         column->addSpacing(24);
 #ifndef FREEZECUT_WINDOWS_STORE
         addLibrary(column);
@@ -258,6 +290,7 @@ struct SettingsWindow::Ui {
     std::array<bool, 4> archiveDraft{false, true, true, false};
     QScrollArea *scroll = nullptr;
     QWidget *page = nullptr;
+    QComboBox *language = nullptr;
     Toggle *autostart = nullptr;
     Toggle *showCaptureNotification = nullptr;
     Toggle *autoCopyScreenshot = nullptr;
@@ -298,10 +331,10 @@ struct SettingsWindow::Ui {
 
     void addStartup(QVBoxLayout *column)
     {
-        column->addWidget(theme::label(QStringLiteral("Startup"), "heading", page));
+        column->addWidget(theme::label(i18n::text("Startup"), "heading", page));
         column->addSpacing(10);
         auto *group = new Group(page);
-        autostart = new Toggle(QStringLiteral("Start FreezeCut when I sign in"));
+        autostart = new Toggle(i18n::text("Start FreezeCut when I sign in"));
         autostart->setObjectName(QStringLiteral("startOnLogin"));
         QString error;
         autostart->setChecked(Autostart::isEnabled(&error));
@@ -310,12 +343,12 @@ struct SettingsWindow::Ui {
         column->addWidget(group);
         column->addSpacing(7);
 #if defined(Q_OS_MACOS) && defined(FREEZECUT_MAC_APP_STORE)
-        const auto startupDescription = QStringLiteral("macOS opens FreezeCut when you sign in. "
+        const auto startupDescription = i18n::text("macOS opens FreezeCut when you sign in. "
             "Manage approval in System Settings → General → Login Items.");
 #elif defined(FREEZECUT_WINDOWS_STORE)
-        const auto startupDescription = QStringLiteral("FreezeCut starts in the system tray, ready to capture.");
+        const auto startupDescription = i18n::text("FreezeCut starts in the system tray, ready to capture.");
 #else
-        const auto startupDescription = QStringLiteral("FreezeCut starts in the system tray, ready to capture and run your library.");
+        const auto startupDescription = i18n::text("FreezeCut starts in the system tray, ready to capture and run your library.");
 #endif
         column->addWidget(paragraph(startupEditable
             ? startupDescription
@@ -324,45 +357,45 @@ struct SettingsWindow::Ui {
 
     void addCapture(QVBoxLayout *column)
     {
-        column->addWidget(theme::label(QStringLiteral("Capture"), "heading", page));
+        column->addWidget(theme::label(i18n::text("Capture"), "heading", page));
         column->addSpacing(12);
         auto *group = new Group(page);
-        showCaptureNotification = new Toggle(QStringLiteral("Show notification after capture"));
+        showCaptureNotification = new Toggle(i18n::text("Show notification after capture"));
         showCaptureNotification->setObjectName(QStringLiteral("showCaptureNotification"));
         showCaptureNotification->setChecked(saved.showCaptureNotification);
         group->addWidgetRow(showCaptureNotification);
-        autoCopyScreenshot = new Toggle(QStringLiteral("Copy screenshots to clipboard"));
+        autoCopyScreenshot = new Toggle(i18n::text("Copy screenshots to clipboard"));
         autoCopyScreenshot->setObjectName(QStringLiteral("autoCopyScreenshot"));
         autoCopyScreenshot->setChecked(saved.autoCopyScreenshot);
         group->addWidgetRow(autoCopyScreenshot);
         regionCap = new Keycap(regionKeys(saved.useSystemRegionShortcut));
-        group->addKeyRow(QStringLiteral("Capture a region or window"), regionCap);
-        group->addKeyRow(QStringLiteral("Capture the screen"),
+        group->addKeyRow(i18n::text("Capture a region or window"), regionCap);
+        group->addKeyRow(i18n::text("Capture the screen"),
                          new Keycap(GlobalShortcuts::defaultKeys(false, RegionShortcutPreset::Standard)));
-        takeover = new Toggle(QStringLiteral("Use %1 for region capture").arg(regionKeys(true)));
+        takeover = new Toggle(i18n::text("Use %1 for region capture").arg(regionKeys(true)));
         takeover->setChecked(saved.useSystemRegionShortcut);
         group->addWidgetRow(takeover);
         column->addWidget(group);
         column->addSpacing(8);
-        column->addWidget(paragraph(takeoverDetails() + QStringLiteral(" Changes apply after FreezeCut restarts."), "caption", page));
+        column->addWidget(paragraph(takeoverDetails() + u' ' + i18n::text("Changes apply after FreezeCut restarts."), "caption", page));
         QObject::connect(takeover, &QAbstractButton::toggled, &dialog,
                          [this](bool checked) { regionCap->setKeys(regionKeys(checked)); });
     }
 
     void addLibrary(QVBoxLayout *column)
     {
-        column->addWidget(theme::label(QStringLiteral("Sync across devices"), "heading", page));
+        column->addWidget(theme::label(i18n::text("Sync across devices"), "heading", page));
         column->addSpacing(4);
-        column->addWidget(paragraph(QStringLiteral("FreezeCut saves screenshots on this device automatically."),
+        column->addWidget(paragraph(i18n::text("FreezeCut saves screenshots on this device automatically."),
                                     "muted", page));
         column->addSpacing(14);
-        connection = new Segmented({QStringLiteral("Local only"), QStringLiteral("Host here"),
-                                    QStringLiteral("Connect"), QStringLiteral("Advanced")}, page);
+        connection = new Segmented({i18n::text("Local only"), i18n::text("Host here"),
+                                    i18n::text("Connect"), i18n::text("Advanced")}, page);
         connection->setObjectName(QStringLiteral("libraryConnection"));
-        connection->setAccessibleName(QStringLiteral("Sync mode"));
+        connection->setAccessibleName(i18n::text("Sync mode"));
         column->addWidget(connection);
         column->addSpacing(14);
-        hostOfflineNote = paragraph(QStringLiteral("Saving this choice will stop hosting the shared library. "
+        hostOfflineNote = paragraph(i18n::text("Saving this choice will stop hosting the shared library. "
                                                    "Its screenshots stay on disk."), "caption", page);
         column->addWidget(hostOfflineNote);
         column->addWidget(makeHostDetails());
@@ -374,12 +407,12 @@ struct SettingsWindow::Ui {
         libraryDetails = fields;
         device = new QLineEdit(saved.library.device.isEmpty() ? defaultLibraryDeviceName() : saved.library.device);
         device->setObjectName(QStringLiteral("libraryDevice"));
-        device->setPlaceholderText(QStringLiteral("Work laptop"));
+        device->setPlaceholderText(i18n::text("Work laptop"));
         device->setMaxLength(48);
-        fields->addRow(QStringLiteral("Device name"), device);
-        archive = new Toggle(QStringLiteral("Upload screenshots from this device"));
+        fields->addRow(i18n::text("Device name"), device);
+        archive = new Toggle(i18n::text("Upload screenshots from this device"));
         archive->setObjectName(QStringLiteral("libraryArchive"));
-        archive->setToolTip(QStringLiteral("Uploads the final screenshot when you close it or take another."));
+        archive->setToolTip(i18n::text("Uploads the final screenshot when you close it or take another."));
         fields->addWidgetRow(archive);
         column->addWidget(fields);
 
@@ -387,7 +420,7 @@ struct SettingsWindow::Ui {
         status->hide();
         auto *statusRow = new QHBoxLayout;
         statusRow->setContentsMargins(0, 8, 0, 0);
-        test = new Button(Button::Tonal, Icon::Refresh, QStringLiteral("Test connection"), page);
+        test = new Button(Button::Tonal, Icon::Refresh, i18n::text("Test connection"), page);
         test->setAutoDefault(false);
         statusRow->addWidget(test, 0, Qt::AlignTop);
         statusRow->addWidget(status, 1, Qt::AlignVCenter);
@@ -433,12 +466,12 @@ struct SettingsWindow::Ui {
         auto *column = new QVBoxLayout(hostDetails);
         column->setContentsMargins(0, 0, 0, 12);
         column->setSpacing(8);
-        column->addWidget(paragraph(QStringLiteral("Keep FreezeCut running here so connected devices can browse the shared library."),
+        column->addWidget(paragraph(i18n::text("Keep FreezeCut running here so connected devices can browse the shared library."),
                                     "caption", hostDetails));
         hostStatus = new StatusLine(hostDetails);
         column->addWidget(hostStatus);
         auto *group = new Group(hostDetails);
-        share = new Toggle(QStringLiteral("Access from other devices"));
+        share = new Toggle(i18n::text("Access from other devices"));
         share->setObjectName(QStringLiteral("libraryShare"));
         share->setChecked(saved.hostedLibrary.share);
         group->addWidgetRow(share);
@@ -458,10 +491,10 @@ struct SettingsWindow::Ui {
         auto *group = new Group(page);
         code = new QLineEdit(libraryConnectionCode(saved.library));
         code->setObjectName(QStringLiteral("libraryInviteCode"));
-        code->setPlaceholderText(QStringLiteral("Paste the code from the other computer"));
+        code->setPlaceholderText(i18n::text("Paste the code from the other computer"));
         code->setMaxLength(512);
         maskSecretField(*code);
-        group->addRow(QStringLiteral("Connection code"), code);
+        group->addRow(i18n::text("Connection code"), code);
         return joinDetails = group;
     }
 
@@ -471,15 +504,15 @@ struct SettingsWindow::Ui {
         auto *column = new QVBoxLayout(tailscaleDetails);
         column->setContentsMargins(0, 8, 0, 14);
         column->setSpacing(8);
-        column->addWidget(paragraph(QStringLiteral("Install Tailscale on both devices and sign in with the same account. "
+        column->addWidget(paragraph(i18n::text("Install Tailscale on both devices and sign in with the same account. "
                                                    "It connects them even when they’re on different networks."),
                                     "caption", tailscaleDetails));
         tailscaleStatus = new StatusLine(tailscaleDetails);
         column->addWidget(tailscaleStatus);
         auto *actions = new QHBoxLayout;
-        downloadTailscale = new Button(Button::Ghost, Icon::None, QStringLiteral("Get Tailscale"), tailscaleDetails);
-        auto *refresh = new Button(Button::Tonal, Icon::Refresh, QStringLiteral("Check Tailscale"), tailscaleDetails);
-        copyCode = new Button(Button::Tonal, Icon::Copy, QStringLiteral("Copy connection code"), tailscaleDetails);
+        downloadTailscale = new Button(Button::Ghost, Icon::None, i18n::text("Get Tailscale"), tailscaleDetails);
+        auto *refresh = new Button(Button::Tonal, Icon::Refresh, i18n::text("Check Tailscale"), tailscaleDetails);
+        copyCode = new Button(Button::Tonal, Icon::Copy, i18n::text("Copy connection code"), tailscaleDetails);
         for (auto *button : {copyCode, downloadTailscale, refresh}) {
             button->setAutoDefault(false);
             actions->addWidget(button);
@@ -488,7 +521,7 @@ struct SettingsWindow::Ui {
         column->addLayout(actions);
         QObject::connect(downloadTailscale, &QPushButton::clicked, &dialog, [this] {
             if (!QDesktopServices::openUrl(QUrl(QStringLiteral("https://tailscale.com/download"))))
-                setStatus(QStringLiteral("Open tailscale.com/download in your browser to get Tailscale."),
+                setStatus(i18n::text("Open tailscale.com/download in your browser to get Tailscale."),
                           StatusLine::Error);
         });
         QObject::connect(refresh, &QPushButton::clicked, &dialog, &SettingsWindow::refreshTailscaleRequested);
@@ -497,7 +530,7 @@ struct SettingsWindow::Ui {
             if (invite.isEmpty())
                 return;
             QGuiApplication::clipboard()->setText(invite);
-            setStatus(QStringLiteral("Code copied. Paste it into FreezeCut on a device you trust."),
+            setStatus(i18n::text("Code copied. Paste it into FreezeCut on a device you trust."),
                       StatusLine::Success);
         });
         return tailscaleDetails;
@@ -509,15 +542,15 @@ struct SettingsWindow::Ui {
         auto *column = new QVBoxLayout(manualDetails);
         column->setContentsMargins(0, 0, 0, 12);
         column->setSpacing(10);
-        column->addWidget(paragraph(QStringLiteral("Connect to a library server you’ve already set up."),
+        column->addWidget(paragraph(i18n::text("Connect to a library server you’ve already set up."),
                                     "caption", manualDetails));
-        QStringList transports{QStringLiteral("This computer")};
+        QStringList transports{i18n::text("This computer")};
 #ifndef FREEZECUT_MAC_APP_STORE
-        transports.append(QStringLiteral("Over SSH"));
+        transports.append(i18n::text("Over SSH"));
 #endif
         manualTransport = new Segmented(transports, manualDetails);
         manualTransport->setObjectName(QStringLiteral("libraryManualTransport"));
-        manualTransport->setAccessibleName(QStringLiteral("Manual connection type"));
+        manualTransport->setAccessibleName(i18n::text("Manual connection type"));
         manualTransport->setCurrent(saved.library.transport == LibraryTransport::Ssh ? 1 : 0);
         if (transports.size() > 1)
             column->addWidget(manualTransport);
@@ -528,7 +561,7 @@ struct SettingsWindow::Ui {
         sshHost->setObjectName(QStringLiteral("libraryHost"));
         sshHost->setPlaceholderText(QStringLiteral("screenshots-server"));
         sshHost->setMaxLength(128);
-        sshHostRow = fields->addRow(QStringLiteral("SSH host"), sshHost);
+        sshHostRow = fields->addRow(i18n::text("SSH host"), sshHost);
         const bool manual = savedMode() == Advanced;
         manualPort = new QLineEdit(QString::number(manual ? saved.library.port : defaultLibraryPort));
         manualPort->setObjectName(QStringLiteral("libraryPort"));
@@ -541,15 +574,15 @@ struct SettingsWindow::Ui {
         portLayout->setContentsMargins(0, 0, 0, 0);
         portLayout->addWidget(manualPort);
         portLayout->addStretch();
-        fields->addRow(QStringLiteral("Port"), portField);
+        fields->addRow(i18n::text("Port"), portField);
         token = new QLineEdit(manual ? saved.library.token : QString{});
         token->setObjectName(QStringLiteral("libraryToken"));
-        token->setPlaceholderText(QStringLiteral("From the library server"));
+        token->setPlaceholderText(i18n::text("From the library server"));
         token->setMaxLength(256);
         maskSecretField(*token);
-        fields->addRow(QStringLiteral("Access token"), token);
+        fields->addRow(i18n::text("Access token"), token);
         column->addWidget(fields);
-        auto *sshHint = paragraph(QStringLiteral("Use an SSH host or alias that already connects without prompting "
+        auto *sshHint = paragraph(i18n::text("Use an SSH host or alias that already connects without prompting "
                                                  "and has a verified host key."), "caption", manualDetails);
         sshHint->setVisible(manualTransport->current() == 1);
         column->addWidget(sshHint);
@@ -569,9 +602,9 @@ struct SettingsWindow::Ui {
         row->setContentsMargins(28, 14, 28, 16);
         row->setSpacing(8);
         row->addStretch();
-        cancel = new Button(Button::Tonal, Icon::None, QStringLiteral("Cancel"), footer);
+        cancel = new Button(Button::Tonal, Icon::None, i18n::text("Cancel"), footer);
         cancel->setAutoDefault(false);
-        save = new Button(Button::Primary, Icon::None, QStringLiteral("Save"), footer);
+        save = new Button(Button::Primary, Icon::None, i18n::text("Save"), footer);
         save->setDefault(true);
         cancel->setFixedWidth(std::max(cancel->sizeHint().width(), 88));
         save->setFixedWidth(std::max(save->sizeHint().width(), 88));
@@ -617,6 +650,7 @@ struct SettingsWindow::Ui {
         if (error)
             error->clear();
         AppSettings result;
+        result.language = language->currentData().toString();
         result.showCaptureNotification = showCaptureNotification->isChecked();
         result.autoCopyScreenshot = autoCopyScreenshot->isChecked();
         result.useSystemRegionShortcut = takeover->isChecked();
@@ -657,7 +691,7 @@ struct SettingsWindow::Ui {
             if (error->isEmpty())
                 *error = library.validationError();
             if (error->isEmpty() && !library.isConfigured())
-                *error = QStringLiteral("Complete the library connection settings.");
+                *error = i18n::text("Complete the library connection settings.");
         }
 #endif
         return result;
@@ -688,6 +722,7 @@ struct SettingsWindow::Ui {
     void syncForm()
     {
         const bool busy = testing || saving;
+        language->setEnabled(!busy);
         autostart->setEnabled(!busy && startupEditable);
         for (QWidget *control : {static_cast<QWidget *>(save), static_cast<QWidget *>(showCaptureNotification),
                                  static_cast<QWidget *>(autoCopyScreenshot), static_cast<QWidget *>(takeover)}) {
@@ -721,8 +756,8 @@ struct SettingsWindow::Ui {
                 hostMessage = hostError;
                 severity = StatusLine::Error;
             } else if (hosting) {
-                hostMessage = readyCode.isEmpty() ? QStringLiteral("Shared library is ready on this computer.")
-                                                   : QStringLiteral("Shared library is ready to connect.");
+                hostMessage = readyCode.isEmpty() ? i18n::text("Shared library is ready on this computer.")
+                                                   : i18n::text("Shared library is ready to connect.");
                 severity = StatusLine::Success;
             }
         }
@@ -730,15 +765,15 @@ struct SettingsWindow::Ui {
         tailscaleStatus->set(tailscale.message,
                              tailscale.state == TailscaleState::Ready ? StatusLine::Success : StatusLine::Neutral);
 
-        QString action = QStringLiteral("Save");
+        QString action = i18n::text("Save");
         if (host && !saved.hostedLibrary.enabled) {
-            action = QStringLiteral("Create shared library");
+            action = i18n::text("Create shared library");
         } else if (host && !hosting) {
-            action = QStringLiteral("Start hosting");
+            action = i18n::text("Start hosting");
         } else if (host && share->isChecked() != saved.hostedLibrary.share) {
-            action = QStringLiteral("Apply sharing");
+            action = i18n::text("Apply sharing");
         } else if (join && (savedMode() != Connect || code->text().trimmed() != libraryConnectionCode(saved.library))) {
-            action = QStringLiteral("Connect");
+            action = i18n::text("Connect");
         }
         if (save->text() != action) {
             save->setText(action);
@@ -772,7 +807,7 @@ struct SettingsWindow::Ui {
         if (connectOnSuccess)
             pendingConnection = result;
         syncForm();
-        setStatus(QStringLiteral("Testing connection…"));
+        setStatus(i18n::text("Testing connection…"));
         emit dialog.testRequested(result.library);
     }
 
@@ -838,7 +873,7 @@ void SettingsWindow::setTestResult(const QString &error)
     if (pending) {
         ui->requestSave(*pending);
     } else {
-        ui->setStatus(QStringLiteral("Connected. This device can reach the library."), StatusLine::Success);
+        ui->setStatus(i18n::text("Connected. This device can reach the library."), StatusLine::Success);
     }
 }
 
@@ -858,8 +893,8 @@ void SettingsWindow::setSaveResult(const QString &error, const AppSettings &appl
     if (ui->closeAfterSave) {
         QDialog::accept();
     } else {
-        ui->cancel->setText(QStringLiteral("Close"));
-        ui->cancel->setAccessibleName(QStringLiteral("Close"));
+        ui->cancel->setText(i18n::text("Close"));
+        ui->cancel->setAccessibleName(i18n::text("Close"));
         ui->fitHeight();
     }
 }

@@ -1,5 +1,6 @@
 #include "imageactions.h"
 
+#include "localization.h"
 #include "platform/reducedmotion.h"
 #include "theme.h"
 
@@ -26,7 +27,7 @@ public:
     TextOverlay(QWidget *canvas, QSize pixels, Button *copySelection)
         : QWidget(canvas), pixels_(pixels), copySelection_(copySelection)
     {
-        setAccessibleName(QStringLiteral("Recognized text"));
+        setAccessibleName(i18n::text("Recognized text"));
         setCursor(Qt::BusyCursor);
         setGeometry(canvas->rect());
         canvas->installEventFilter(this);
@@ -236,29 +237,29 @@ ImageActions::ImageActions(QWidget *parent) : QWidget(parent)
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(6);
 
-    scan_ = new Button(Button::Ghost, Icon::ScanText, QStringLiteral("Scan text"), this);
-    copy_ = new Button(Button::Tonal, Icon::Copy, QStringLiteral("Copy"), this);
-    save_ = new Button(Button::Primary, Icon::Save, QStringLiteral("Save"), this);
+    scan_ = new Button(Button::Ghost, Icon::ScanText, i18n::text("Scan text"), this);
+    copy_ = new Button(Button::Tonal, Icon::Copy, i18n::text("Copy"), this);
+    save_ = new Button(Button::Primary, Icon::Save, i18n::text("Save"), this);
     const auto copyKeys = QKeySequence(QKeySequence::Copy).toString(QKeySequence::NativeText);
     const auto saveKeys = QKeySequence(QKeySequence::Save).toString(QKeySequence::NativeText);
-    scan_->setToolTip(QStringLiteral("Scan text  ·  T"));
-    copy_->setToolTip(QStringLiteral("Copy to clipboard  ·  ") + copyKeys);
-    save_->setToolTip(QStringLiteral("Save as PNG  ·  ") + saveKeys);
+    scan_->setToolTip(i18n::text("Scan text  ·  T"));
+    copy_->setToolTip(i18n::text("Copy to clipboard") + QStringLiteral("  ·  ") + copyKeys);
+    save_->setToolTip(i18n::text("Save as PNG") + QStringLiteral("  ·  ") + saveKeys);
     connect(scan_, &Button::clicked, this, &ImageActions::scanRequested);
     connect(copy_, &Button::clicked, this, &ImageActions::copyRequested);
     connect(save_, &Button::clicked, this, &ImageActions::saveRequested);
 
     status_ = theme::label({}, "muted", this);
     language_ = new Button(Button::Ghost, Icon::None, {}, this);
-    language_->setAccessibleName(QStringLiteral("Recognition language"));
-    language_->setToolTip(QStringLiteral("Scan again in another language"));
+    language_->setAccessibleName(i18n::text("Recognition language"));
+    language_->setToolTip(i18n::text("Scan again in another language"));
     connect(language_, &Button::clicked, this, &ImageActions::chooseLanguage);
-    copySelection_ = new Button(Button::Tonal, Icon::Copy, QStringLiteral("Copy selection"), this);
-    copyAll_ = new Button(Button::Primary, Icon::Copy, QStringLiteral("Copy all text"), this);
-    done_ = new Button(Button::Ghost, Icon::Check, QStringLiteral("Done"), this);
-    done_->setToolTip(QStringLiteral("Exit text scan  ·  Esc"));
-    copySelection_->setToolTip(QStringLiteral("Copy selected text  ·  ") + copyKeys);
-    copyAll_->setToolTip(QStringLiteral("Copy all recognized text"));
+    copySelection_ = new Button(Button::Tonal, Icon::Copy, i18n::text("Copy selection"), this);
+    copyAll_ = new Button(Button::Primary, Icon::Copy, i18n::text("Copy all text"), this);
+    done_ = new Button(Button::Ghost, Icon::Check, i18n::text("Done"), this);
+    done_->setToolTip(i18n::text("Exit text scan  ·  Esc"));
+    copySelection_->setToolTip(i18n::text("Copy selected text") + QStringLiteral("  ·  ") + copyKeys);
+    copyAll_->setToolTip(i18n::text("Copy all recognized text"));
     connect(done_, &Button::clicked, this, &ImageActions::stopScan);
     connect(copyAll_, &Button::clicked, this, [this] { copyText(true); });
     connect(copySelection_, &Button::clicked, this, [this] { copyText(false); });
@@ -332,7 +333,7 @@ void ImageActions::scan(QWidget *canvas, const QImage &image, TextScan::Recogniz
         return;
 
     overlay_ = new TextOverlay(canvas, image.size(), copySelection_);
-    status_->setText(QStringLiteral("Scanning text…"));
+    status_->setText(i18n::text("Scanning text…"));
     updateButtons();
     emit scanModeChanged();
 
@@ -346,7 +347,7 @@ void ImageActions::scan(QWidget *canvas, const QImage &image, TextScan::Recogniz
         if (!result.error.isEmpty() || (result.lines.isEmpty() && result.languages.size() < 2)) {
             stopScan();
             if (result.error.isEmpty())
-                emit notice(QStringLiteral("No text found"), Icon::ScanText);
+                emit notice(i18n::text("No text found"), Icon::ScanText);
             else
                 emit notice(result.error, Icon::Warning);
             return;
@@ -355,7 +356,7 @@ void ImageActions::scan(QWidget *canvas, const QImage &image, TextScan::Recogniz
         if (languages_.size() > 1)
             language_->setText(languages_.first().section(u'-', 0, 0).toUpper() + QStringLiteral(" ▾"));
         if (result.lines.isEmpty())
-            status_->setText(QStringLiteral("No text found"));
+            status_->setText(i18n::text("No text found"));
         overlay_->setLines(result.lines);
         updateButtons();
     });
@@ -380,6 +381,6 @@ void ImageActions::copyText(bool all)
     const auto text = overlay_->text(all);
     if (!text.isEmpty()) {
         QApplication::clipboard()->setText(text);
-        emit notice(QStringLiteral("Text copied"), Icon::Check);
+        emit notice(i18n::text("Text copied"), Icon::Check);
     }
 }

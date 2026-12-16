@@ -73,6 +73,8 @@ FreezeCut was previously called Frameline and ScreenFrame. Quit the old app befo
 
 ## Usage
 
+FreezeCut starts in English. To change the interface language, open **Settings → Language**, choose one of 33 options, and click **Save**. Quit FreezeCut from the menu bar or system tray and reopen it to apply the change. Text recognition uses its own language settings.
+
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |
 | Capture the screen under the pointer | `Ctrl+Alt+Shift+1` | `⌘⌥⇧1` |

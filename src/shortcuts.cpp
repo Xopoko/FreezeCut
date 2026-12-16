@@ -1,4 +1,5 @@
 #include "shortcuts.h"
+#include "localization.h"
 
 #include <QCoreApplication>
 #include <QString>
@@ -129,9 +130,9 @@ private:
                      this, SLOT(closed()));
 
         const ShortcutList keys{
-            {fullId, {{QStringLiteral("description"), QStringLiteral("Capture screen")},
+            {fullId, {{QStringLiteral("description"), i18n::text("Capture screen")},
                       {QStringLiteral("preferred_trigger"), QStringLiteral("CTRL+ALT+SHIFT+1")}}},
-            {regionId_, {{QStringLiteral("description"), QStringLiteral("Capture region")},
+            {regionId_, {{QStringLiteral("description"), i18n::text("Capture region")},
                          {QStringLiteral("preferred_trigger"),
                           systemRegion_ ? QStringLiteral("LOGO+s") : QStringLiteral("CTRL+ALT+SHIFT+2")}}}
         };
@@ -177,9 +178,9 @@ private:
         const QString command = QStringLiteral("freezecut");
 #endif
         return systemRegion_
-            ? QStringLiteral("In your desktop keyboard settings, assign Super+S to "
+            ? i18n::text("In your desktop keyboard settings, assign Super+S to "
                  "%1 capture region. Free the shortcut first if it is already in use.").arg(command)
-            : QStringLiteral("In your desktop keyboard settings, assign Ctrl+Alt+Shift+1 and Ctrl+Alt+Shift+2 "
+            : i18n::text("In your desktop keyboard settings, assign Ctrl+Alt+Shift+1 and Ctrl+Alt+Shift+2 "
                  "to %1 capture full and %1 capture region.").arg(command);
     }
 
@@ -416,12 +417,12 @@ public:
         QString warning;
 #if defined(Q_OS_MACOS)
         if (systemRegion_ && !registered[1]) {
-            warning = QStringLiteral("⌘⇧5 is unavailable. Disable Screenshot and recording options in System Settings → "
+            warning = i18n::text("⌘⇧5 is unavailable. Disable Screenshot and recording options in System Settings → "
                          "Keyboard → Keyboard Shortcuts → Screenshots, then restart FreezeCut.");
         }
 #endif
         if (warning.isEmpty() && (!registered[0] || !registered[1])) {
-            warning = QStringLiteral("Some shortcuts could not be registered. You can still capture from the FreezeCut window.");
+            warning = i18n::text("Some shortcuts could not be registered. You can still capture from the FreezeCut window.");
         }
         emit owner_.statusChanged(registered[0], registered[1], warning);
     }

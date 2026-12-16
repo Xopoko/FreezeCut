@@ -1,6 +1,7 @@
 #include "libraryserver.h"
 
 #include "libraryprotocol.h"
+#include "localization.h"
 #include "tailrelay.h"
 #include "tailscale.h"
 
@@ -703,26 +704,26 @@ LibraryServer::~LibraryServer() { stop(); }
 bool LibraryServer::start(const QString &dataDir, const QString &token, quint16 port, QString *error)
 {
     if (d->local.isListening())
-        return report(error, QStringLiteral("The library is already running."));
+        return report(error, i18n::text("The library is already running."));
     if (!LibraryProtocol::isToken(token))
-        return report(error, QStringLiteral("The library access token is invalid."));
+        return report(error, i18n::text("The library access token is invalid."));
     if (dataDir.isEmpty() || !QDir::isAbsolutePath(dataDir) || QDir(dataDir).isRoot()
         || !QDir().mkpath(dataDir) || QFileInfo(dataDir).isSymLink())
-        return report(error, QStringLiteral("Could not create the library folder."));
+        return report(error, i18n::text("Could not create the library folder."));
 #ifndef Q_OS_WIN
     if (!QFile::setPermissions(dataDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
-        return report(error, QStringLiteral("Could not protect the library folder."));
+        return report(error, i18n::text("Could not protect the library folder."));
 #endif
     d->data = QDir(dataDir);
     auto lock = std::make_unique<QLockFile>(d->data.filePath(lockName));
     lock->setStaleLockTime(0);
     if (!lock->tryLock(0)) {
         return report(error, lock->error() == QLockFile::LockFailedError
-                                 ? QStringLiteral("Another FreezeCut is running this library.")
-                                 : QStringLiteral("Could not lock the library folder."));
+                                 ? i18n::text("Another FreezeCut is running this library.")
+                                 : i18n::text("Could not lock the library folder."));
     }
     if (!d->local.listen(QHostAddress::LocalHost, port))
-        return report(error, QStringLiteral("Could not start the library. %1").arg(d->local.errorString()));
+        return report(error, i18n::text("Could not start the library. %1").arg(d->local.errorString()));
     d->lock = std::move(lock);
     d->authorization = "Bearer " + token.toLatin1();
     d->loadRecords();
@@ -770,9 +771,9 @@ bool LibraryServer::setShareAddress(const QString &address, QString *error)
         return report(error, {});
     const QHostAddress host(address);
     if (!port() || !d->authorizePeer || !isTailscaleAddress(host))
-        return report(error, QStringLiteral("Connect Tailscale on this computer to share the library."));
+        return report(error, i18n::text("Connect Tailscale on this computer to share the library."));
     if (!d->share.listen(host, port()))
-        return report(error, QStringLiteral("Could not share the library on Tailscale. %1").arg(d->share.errorString()));
+        return report(error, i18n::text("Could not share the library on Tailscale. %1").arg(d->share.errorString()));
     return report(error, {});
 }
 

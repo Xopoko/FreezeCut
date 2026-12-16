@@ -3,6 +3,7 @@
 #include "annotations.h"
 #include "controls.h"
 #include "imageactions.h"
+#include "localization.h"
 #include "pngexport.h"
 #include "theme.h"
 
@@ -116,7 +117,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_OpaquePaintEvent);
         setObjectName(QStringLiteral("screenshotCanvas"));
-        setAccessibleName(QStringLiteral("Screenshot"));
+        setAccessibleName(i18n::text("Screenshot"));
     }
 
     QImage image;
@@ -420,7 +421,7 @@ public:
         setCheckable(true);
         setAttribute(Qt::WA_Hover);
         setFocusPolicy(Qt::TabFocus);
-        setToolTip(QStringLiteral("%1 px stroke").arg(pixels));
+        setToolTip(i18n::text("%1 px stroke").arg(pixels));
         setAccessibleName(toolTip());
     }
 
@@ -528,6 +529,8 @@ struct EditorWindow::Ui {
     Button *redo = nullptr;
     QWidget *editSeparator = nullptr;
     ImageActions *actions = nullptr;
+    int fullToolbarWidth = 0;
+    int fullActionsWidth = 0;
     QWidget *markOptions = nullptr;
     QLabel *selectionTip = nullptr;
     Button *heroRegion = nullptr;
@@ -560,14 +563,14 @@ struct EditorWindow::Ui {
         row->addWidget(new Brand(bar));
         row->addSpacing(12);
 
-        regionButton = new Button(Button::Ghost, Icon::Region, QStringLiteral("Region"), bar);
-        screenButton = new Button(Button::Ghost, Icon::Screen, QStringLiteral("Screen"), bar);
-        libraryButton = new Button(Button::Ghost, Icon::Library, QStringLiteral("Library"), bar);
-        regionButton->setAccessibleName(QStringLiteral("Capture a region or window"));
-        screenButton->setAccessibleName(QStringLiteral("Capture the screen"));
+        regionButton = new Button(Button::Ghost, Icon::Region, i18n::text("Region"), bar);
+        screenButton = new Button(Button::Ghost, Icon::Screen, i18n::text("Screen"), bar);
+        libraryButton = new Button(Button::Ghost, Icon::Library, i18n::text("Library"), bar);
+        regionButton->setAccessibleName(i18n::text("Capture a region or window"));
+        screenButton->setAccessibleName(i18n::text("Capture the screen"));
         regionButton->setToolTip(regionButton->accessibleName());
         screenButton->setToolTip(screenButton->accessibleName());
-        libraryButton->setToolTip(QStringLiteral("Browse screenshots"));
+        libraryButton->setToolTip(i18n::text("Browse screenshots"));
         row->addWidget(regionButton);
         row->addWidget(screenButton);
         row->addWidget(libraryButton);
@@ -578,10 +581,10 @@ struct EditorWindow::Ui {
 
         undo = new Button(Button::Ghost, Icon::Undo, {}, bar);
         redo = new Button(Button::Ghost, Icon::Redo, {}, bar);
-        undo->setToolTip(withKeys(QStringLiteral("Undo"), nativeKeys(QKeySequence::Undo)));
-        redo->setToolTip(withKeys(QStringLiteral("Redo"), nativeKeys(QKeySequence::Redo)));
-        undo->setAccessibleName(QStringLiteral("Undo"));
-        redo->setAccessibleName(QStringLiteral("Redo"));
+        undo->setToolTip(withKeys(i18n::text("Undo"), nativeKeys(QKeySequence::Undo)));
+        redo->setToolTip(withKeys(i18n::text("Redo"), nativeKeys(QKeySequence::Redo)));
+        undo->setAccessibleName(i18n::text("Undo"));
+        redo->setAccessibleName(i18n::text("Redo"));
         QObject::connect(undo, &QPushButton::clicked, &window, [this] { moveHistory(-1); });
         QObject::connect(redo, &QPushButton::clicked, &window, [this] { moveHistory(1); });
         row->addWidget(undo);
@@ -605,10 +608,15 @@ struct EditorWindow::Ui {
         row->addSpacing(4);
 
         auto *settings = new Button(Button::Ghost, Icon::Settings, {}, bar);
-        settings->setToolTip(QStringLiteral("Settings"));
-        settings->setAccessibleName(QStringLiteral("Settings"));
+        settings->setToolTip(i18n::text("Settings"));
+        settings->setAccessibleName(i18n::text("Settings"));
         QObject::connect(settings, &QPushButton::clicked, &window, &EditorWindow::settingsRequested);
         row->addWidget(settings);
+        // Measure while the capture and editing controls are still visible.
+        fullToolbarWidth = std::max(940, row->sizeHint().width() + 16);
+        for (Button *button : {regionButton, screenButton, libraryButton})
+            button->setCompact(true);
+        fullActionsWidth = std::max(800, row->sizeHint().width() + 16);
         return bar;
     }
 
@@ -624,15 +632,16 @@ struct EditorWindow::Ui {
         auto *stack = new QVBoxLayout(content);
         stack->setContentsMargins(0, 0, 0, 0);
         stack->setSpacing(0);
-        auto *title = theme::label(QStringLiteral("Take a screenshot"), "hero", content);
+        auto *title = theme::label(i18n::text("Take a screenshot"), "hero", content);
+        title->setWordWrap(true);
         title->setAlignment(Qt::AlignCenter);
         stack->addWidget(title);
         stack->addSpacing(24);
 
-        heroRegion = new Button(Button::Primary, Icon::Region, QStringLiteral("Select region"), content);
-        heroScreen = new Button(Button::Tonal, Icon::Screen, QStringLiteral("Capture screen"), content);
-        heroRegion->setAccessibleName(QStringLiteral("Select screen region"));
-        heroScreen->setAccessibleName(QStringLiteral("Capture full screen"));
+        heroRegion = new Button(Button::Primary, Icon::Region, i18n::text("Select region"), content);
+        heroScreen = new Button(Button::Tonal, Icon::Screen, i18n::text("Capture screen"), content);
+        heroRegion->setAccessibleName(i18n::text("Select screen region"));
+        heroScreen->setAccessibleName(i18n::text("Capture full screen"));
         heroRegion->setLarge(true);
         heroScreen->setLarge(true);
         QObject::connect(heroRegion, &QPushButton::clicked, &window, &EditorWindow::regionCaptureRequested);
@@ -647,9 +656,9 @@ struct EditorWindow::Ui {
         stack->addSpacing(22);
 
 #ifdef Q_OS_MACOS
-        const QString tip = QStringLiteral("The shortcuts work in any app while FreezeCut is in the menu bar.");
+        const QString tip = i18n::text("The shortcuts work in any app while FreezeCut is in the menu bar.");
 #else
-        const QString tip = QStringLiteral("The shortcuts work in any app while FreezeCut is running.");
+        const QString tip = i18n::text("The shortcuts work in any app while FreezeCut is running.");
 #endif
         shortcutTip = theme::label(tip, "caption", content);
         shortcutTip->setAlignment(Qt::AlignCenter);
@@ -717,7 +726,7 @@ struct EditorWindow::Ui {
         column->setSpacing(4);
         tools = new QButtonGroup(rail);
         for (const auto &choice : toolChoices) {
-            const QString label = QString::fromUtf8(choice.label);
+            const QString label = i18n::text(choice.label);
             const QString key = QString::fromLatin1(choice.key);
             auto *button = new Button(Button::Ghost, choice.icon, {}, rail);
             button->setCheckable(true);
@@ -751,13 +760,13 @@ struct EditorWindow::Ui {
         options->setContentsMargins(0, 0, 0, 0);
         options->setSpacing(2);
         row->addWidget(markOptions);
-        selectionTip = theme::label(withKeys(QStringLiteral("Click a word or drag to select text"), nativeKeys(QKeySequence::Copy)),
+        selectionTip = theme::label(withKeys(i18n::text("Click a word or drag to select text"), nativeKeys(QKeySequence::Copy)),
                                     "muted", footer);
         selectionTip->hide();
         row->addWidget(selectionTip);
         auto *colorGroup = new QButtonGroup(markOptions);
         for (const auto &[name, value] : markColors) {
-            auto *swatch = new Swatch(QString::fromLatin1(name), QColor(QRgb(value)), markOptions);
+            auto *swatch = new Swatch(i18n::text(name), QColor(QRgb(value)), markOptions);
             colorGroup->addButton(swatch);
             swatches.append(swatch);
             options->addWidget(swatch);
@@ -779,15 +788,15 @@ struct EditorWindow::Ui {
         row->addStretch();
         dimensions = theme::label({}, "caption", footer);
         dimensions->setFont(theme::font(12, theme::Weight::Regular, true));
-        dimensions->setToolTip(QStringLiteral("Screenshot size in pixels"));
+        dimensions->setToolTip(i18n::text("Screenshot size in pixels"));
         row->addWidget(dimensions);
         row->addWidget(separator(footer));
         auto *minus = new Button(Button::Ghost, Icon::Minus, {}, footer);
         auto *plus = new Button(Button::Ghost, Icon::Plus, {}, footer);
-        minus->setToolTip(withKeys(QStringLiteral("Zoom out"), QStringLiteral("−")));
-        plus->setToolTip(withKeys(QStringLiteral("Zoom in"), QStringLiteral("+")));
-        minus->setAccessibleName(QStringLiteral("Zoom out"));
-        plus->setAccessibleName(QStringLiteral("Zoom in"));
+        minus->setToolTip(withKeys(i18n::text("Zoom out"), QStringLiteral("−")));
+        plus->setToolTip(withKeys(i18n::text("Zoom in"), QStringLiteral("+")));
+        minus->setAccessibleName(i18n::text("Zoom out"));
+        plus->setAccessibleName(i18n::text("Zoom in"));
         zoomButton = new Button(Button::Ghost, Icon::None, QStringLiteral("100%"), footer);
         zoomButton->setFixedWidth(60);
         QObject::connect(minus, &QPushButton::clicked, &window, [this] { stepZoom(-1); });
@@ -810,9 +819,9 @@ struct EditorWindow::Ui {
         pages->setGeometry(stage->rect());
         const int width = stage->width();
         for (Button *button : {regionButton, screenButton, libraryButton}) {
-            button->setCompact(width < 940);
+            button->setCompact(width < fullToolbarWidth);
         }
-        actions->setCompact(width < 800);
+        actions->setCompact(width < fullActionsWidth);
         if (toast->isVisible()) {
             const QSize size = toast->sizeFor(std::min(width - 32, 520));
             toast->setGeometry((width - size.width()) / 2, 14 - Notice::shadowMargin, size.width(), size.height());
@@ -862,8 +871,8 @@ struct EditorWindow::Ui {
         undo->setEnabled(historyCount > 0);
         redo->setEnabled(historyCount < annotations.size());
         const bool drawsLine = canvas->tool != Tool::Blur && canvas->tool != Tool::Redact;
-        const QString unavailable = canvas->tool == Tool::Blur ? QStringLiteral("Blur has no color or stroke")
-                                                               : QStringLiteral("Redact always uses a solid block");
+        const QString unavailable = canvas->tool == Tool::Blur ? i18n::text("Blur has no color or stroke")
+                                                               : i18n::text("Redact always uses a solid block");
         for (Swatch *swatch : swatches) {
             swatch->setEnabled(drawsLine);
             swatch->setToolTip(drawsLine ? swatch->accessibleName() : unavailable);
@@ -1005,8 +1014,8 @@ struct EditorWindow::Ui {
         }
         workspace->viewport()->update();
         zoomButton->setText(QStringLiteral("%1%").arg(qRound(zoom * 100)));
-        zoomButton->setToolTip(fit ? QStringLiteral("Fitted to the window. Click for actual size  ·  1")
-                                   : QStringLiteral("Click to fit the window  ·  0"));
+        zoomButton->setToolTip(fit ? i18n::text("Fitted to the window. Click for actual size  ·  1")
+                                   : i18n::text("Click to fit the window  ·  0"));
     }
 
     void scanText()
@@ -1037,7 +1046,7 @@ struct EditorWindow::Ui {
         QApplication::clipboard()->setImage(canvas->image);
         cleanCount = historyCount;
         refreshControls();
-        toast->flash(QStringLiteral("Copied to clipboard"));
+        toast->flash(i18n::text("Copied to clipboard"));
     }
 
     void saveImage()
@@ -1047,7 +1056,7 @@ struct EditorWindow::Ui {
         }
         cleanCount = historyCount;
         refreshControls();
-        toast->flash(QStringLiteral("Screenshot saved"));
+        toast->flash(i18n::text("Screenshot saved"));
     }
 };
 
@@ -1089,8 +1098,8 @@ void EditorWindow::setShortcuts(const QString &full, const QString &region, cons
 {
     ui->heroRegion->setHint(region);
     ui->heroScreen->setHint(full);
-    ui->regionButton->setToolTip(withKeys(QStringLiteral("Capture a region or window"), region));
-    ui->screenButton->setToolTip(withKeys(QStringLiteral("Capture the screen"), full));
+    ui->regionButton->setToolTip(withKeys(i18n::text("Capture a region or window"), region));
+    ui->screenButton->setToolTip(withKeys(i18n::text("Capture the screen"), full));
     ui->shortcutTip->setVisible(!full.isEmpty() || !region.isEmpty());
     ui->shortcutBanner->setMessage(warning);
 }
@@ -1110,11 +1119,11 @@ bool EditorWindow::confirmReplace()
     if (!hasUnsavedChanges()) {
         return true;
     }
-    QMessageBox dialog(QMessageBox::Warning, QStringLiteral("Discard edits?"), QStringLiteral("Discard your edits?"),
+    QMessageBox dialog(QMessageBox::Warning, i18n::text("Discard edits?"), i18n::text("Discard your edits?"),
                        QMessageBox::NoButton, this);
-    dialog.setInformativeText(QStringLiteral("The markup on this screenshot hasn’t been copied or saved."));
-    auto *discard = dialog.addButton(QStringLiteral("Discard"), QMessageBox::DestructiveRole);
-    auto *keep = dialog.addButton(QStringLiteral("Keep Editing"), QMessageBox::RejectRole);
+    dialog.setInformativeText(i18n::text("The markup on this screenshot hasn’t been copied or saved."));
+    auto *discard = dialog.addButton(i18n::text("Discard"), QMessageBox::DestructiveRole);
+    auto *keep = dialog.addButton(i18n::text("Keep Editing"), QMessageBox::RejectRole);
     dialog.setDefaultButton(keep);
     dialog.exec();
     return dialog.clickedButton() == discard;

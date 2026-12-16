@@ -66,6 +66,11 @@ void paintIcon(QPainter &painter, Icon icon, const QRectF &rect, const QColor &c
     const qreal scale = rect.width() / 24.0;
     painter.translate(rect.topLeft());
     painter.scale(scale, scale);
+    if (painter.layoutDirection() == Qt::RightToLeft && (icon == Icon::Back || icon == Icon::Forward
+        || icon == Icon::Undo || icon == Icon::Redo)) {
+        painter.translate(24, 0);
+        painter.scale(-1, 1);
+    }
     painter.setPen(QPen(color, stroke / scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     painter.setBrush(Qt::NoBrush);
     const auto line = [&](qreal x1, qreal y1, qreal x2, qreal y2) { painter.drawLine(QPointF(x1, y1), QPointF(x2, y2)); };
@@ -321,8 +326,9 @@ void Button::paintEvent(QPaintEvent *)
         content += 12 + cap.width();
     }
     qreal x = (width() - content) / 2.0;
+    const auto leading = [this, &x](int size) { return isRightToLeft() ? width() - x - size : x; };
     if (icon_ != Icon::None) {
-        paintIcon(painter, icon_, QRectF(x, (height() - iconSize) / 2.0, iconSize, iconSize), foreground,
+        paintIcon(painter, icon_, QRectF(leading(iconSize), (height() - iconSize) / 2.0, iconSize, iconSize), foreground,
                   large_ ? 1.8 : 1.6);
         x += iconSize + 7;
     }
@@ -330,17 +336,17 @@ void Button::paintEvent(QPaintEvent *)
         painter.setFont(font);
         painter.setPen(foreground);
         const int textWidth = metrics.horizontalAdvance(text());
-        painter.drawText(QRectF(x, 0, textWidth + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
+        painter.drawText(QRectF(leading(textWidth), 0, textWidth + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
         x += textWidth + 12;
         if (!hint_.isEmpty()) {
-            const QRectF capRect(x, (height() - cap.height()) / 2.0, cap.width(), cap.height());
+            const QRectF capRect(leading(cap.width()), (height() - cap.height()) / 2.0, cap.width(), cap.height());
             if (kind_ == Primary) {
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(theme::withAlpha(c.onAccent, 0.14));
                 painter.drawRoundedRect(capRect, 6, 6);
                 painter.setPen(theme::withAlpha(c.onAccent, 0.8));
                 painter.setFont(theme::font(11, theme::Weight::Medium));
-                painter.drawText(capRect, Qt::AlignCenter, hint_);
+                painter.drawText(capRect, Qt::AlignCenter | Qt::TextForceLeftToRight, hint_);
             } else {
                 theme::paintKeycap(painter, capRect, hint_);
             }
@@ -431,17 +437,17 @@ void Toggle::paintEvent(QPaintEvent *)
     if (!isEnabled()) {
         painter.setOpacity(0.4);
     }
-    const QRectF track(width() - 36, (height() - 20) / 2.0, 36, 20);
+    const QRectF track(isRightToLeft() ? 0 : width() - 36, (height() - 20) / 2.0, 36, 20);
     painter.setFont(theme::font(13));
     painter.setPen(c.text);
-    const int textWidth = int(track.left()) - 16;
-    painter.drawText(QRect(0, 0, textWidth, height()), Qt::AlignVCenter | Qt::AlignLeft,
+    const int textWidth = width() - 52;
+    painter.drawText(QRect(isRightToLeft() ? 52 : 0, 0, textWidth, height()), Qt::AlignVCenter | Qt::AlignLeft,
                      QFontMetrics(painter.font()).elidedText(text(), Qt::ElideRight, textWidth));
 
     painter.setPen(Qt::NoPen);
     painter.setBrush(theme::mix(c.borderStrong, c.accent, position_));
     painter.drawRoundedRect(track, 10, 10);
-    const QPointF knob(track.left() + 10 + position_ * 16, track.center().y());
+    const QPointF knob(track.left() + 10 + (isRightToLeft() ? 1 - position_ : position_) * 16, track.center().y());
     painter.setBrush(QColor(0, 0, 0, 40));
     painter.drawEllipse(knob + QPointF(0, 0.75), 8, 8);
     painter.setBrush(c.dark ? theme::mix(QColor(Qt::white), c.onAccent, position_ * 0.06) : QColor(Qt::white));
@@ -467,7 +473,8 @@ Segmented::Segmented(const QStringList &labels, QWidget *parent)
 QRectF Segmented::segment(int index) const
 {
     const qreal width = (this->width() - 4.0) / std::max<qsizetype>(1, labels_.size());
-    return QRectF(2 + index * width, 2, width, height() - 4);
+    const int logicalIndex = isRightToLeft() ? int(labels_.size()) - 1 - index : index;
+    return QRectF(2 + logicalIndex * width, 2, width, height() - 4);
 }
 
 void Segmented::setCurrent(int index)
@@ -514,9 +521,9 @@ void Segmented::mousePressEvent(QMouseEvent *event)
 
 void Segmented::keyPressEvent(QKeyEvent *event)
 {
-    if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Up) {
+    if (event->key() == (isRightToLeft() ? Qt::Key_Right : Qt::Key_Left) || event->key() == Qt::Key_Up) {
         setCurrent(current_ - 1);
-    } else if (event->key() == Qt::Key_Right || event->key() == Qt::Key_Down) {
+    } else if (event->key() == (isRightToLeft() ? Qt::Key_Left : Qt::Key_Right) || event->key() == Qt::Key_Down) {
         setCurrent(current_ + 1);
     } else {
         QWidget::keyPressEvent(event);

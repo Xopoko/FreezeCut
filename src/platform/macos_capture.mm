@@ -1,4 +1,5 @@
 #include "macos_capture.h"
+#include "localization.h"
 
 #include <QColorSpace>
 #include <QMetaObject>
@@ -120,7 +121,7 @@ QList<Display> matchDisplays(const QList<QScreen *> &screens)
 void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens, bool region)
 {
     if (!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()) {
-        emit capture->failed(QStringLiteral(
+        emit capture->failed(i18n::text(
             "Allow FreezeCut in System Settings → Privacy & Security → Screen & System Audio Recording, "
             "then restart the app."));
         return;
@@ -172,7 +173,7 @@ void captureMacScreens(ScreenCapture *capture, const QList<QScreen *> &screens, 
                 if (!owner)
                     return;
                 if (capturedFrames.isEmpty())
-                    emit owner->failed(QStringLiteral("Could not capture the screen on macOS."));
+                    emit owner->failed(i18n::text("Could not capture the screen on macOS."));
                 else
                     emit owner->captured(capturedFrames, windows);
             }, Qt::QueuedConnection);

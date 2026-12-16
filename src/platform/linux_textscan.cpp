@@ -1,4 +1,5 @@
 #include "textscan.h"
+#include "localization.h"
 
 #include <QBuffer>
 #include <QImage>
@@ -106,34 +107,34 @@ Result recognize(const QImage &source, const QString &)
 {
     const QString executable = QStandardPaths::findExecutable(QStringLiteral("tesseract"));
     if (executable.isEmpty())
-        return {{}, QStringLiteral("Text scanning requires Tesseract. Install the tesseract-ocr package."), {}};
+        return {{}, i18n::text("Text scanning requires Tesseract. Install the tesseract-ocr package."), {}};
 
     QProcess process;
     process.setStandardErrorFile(QProcess::nullDevice());
     if (!runTesseract(process, executable, {QStringLiteral("--list-langs")}, 3000))
-        return {{}, QStringLiteral("Could not load the Tesseract languages."), {}};
+        return {{}, i18n::text("Could not load the Tesseract languages."), {}};
 
     const QString languages = recognitionLanguages(process.readAllStandardOutput());
     if (languages.isEmpty())
-        return {{}, QStringLiteral("Install a Tesseract language package, such as tesseract-ocr-eng."), {}};
+        return {{}, i18n::text("Install a Tesseract language package, such as tesseract-ocr-eng."), {}};
 
     // At a crop edge Tesseract can misread a glyph even in sparse mode.
     const int padding = source.height() <= maxSingleLineHeight ? scanBorder : 0;
     QBuffer png;
     if (!png.open(QIODevice::WriteOnly) || !addBorder(visiblePixels(source), padding).save(&png, "PNG"))
-        return {{}, QStringLiteral("Could not prepare the screenshot for text scanning."), {}};
+        return {{}, i18n::text("Could not prepare the screenshot for text scanning."), {}};
 
     const auto scan = [&](bool singleLine) -> Result {
         const QStringList arguments{QStringLiteral("stdin"), QStringLiteral("stdout"),
             QStringLiteral("-l"), languages, QStringLiteral("--psm"), singleLine ? QStringLiteral("7") : QStringLiteral("11"),
             QStringLiteral("-c"), QStringLiteral("tessedit_create_tsv=1")};
         if (!runTesseract(process, executable, arguments, singleLine ? 5000 : 30000, png.data())) {
-            return {{}, process.error() == QProcess::Timedout ? QStringLiteral("Text scanning timed out.")
-                                                              : QStringLiteral("Tesseract could not scan this screenshot."), {}};
+            return {{}, process.error() == QProcess::Timedout ? i18n::text("Text scanning timed out.")
+                                                              : i18n::text("Tesseract could not scan this screenshot."), {}};
         }
         const QByteArray output = process.readAllStandardOutput();
         if (!output.startsWith("level\t"))
-            return {{}, QStringLiteral("Tesseract returned an unexpected result."), {}};
+            return {{}, i18n::text("Tesseract returned an unexpected result."), {}};
         return readWords(output, source.rect(), padding, singleLine);
     };
 

@@ -269,7 +269,7 @@ void paintKeycap(QPainter &painter, const QRectF &rect, const QString &keys)
     painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
     painter.setPen(c.textMuted);
     painter.setFont(font(11, Weight::Medium));
-    painter.drawText(rect, Qt::AlignCenter, keys);
+    painter.drawText(rect, Qt::AlignCenter | Qt::TextForceLeftToRight, keys);
     painter.restore();
 }
 

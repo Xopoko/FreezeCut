@@ -1,6 +1,7 @@
 #include "welcomewindow.h"
 
 #include "controls.h"
+#include "localization.h"
 #include "platform/reducedmotion.h"
 #include "theme.h"
 
@@ -108,6 +109,8 @@ void imageIn(QPainter &painter, const QImage &image, const QRectF &rect,
 void caption(QPainter &painter, const QString &text, const QRectF &rect, const QColor &color,
              int size = 12)
 {
+    while (size > 8 && QFontMetrics(theme::font(size, theme::Weight::Semibold)).horizontalAdvance(text) > rect.width())
+        --size;
     painter.setFont(theme::font(size, theme::Weight::Semibold));
     painter.setPen(color);
     painter.drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, text);
@@ -203,7 +206,7 @@ private:
         theme::paintShadow(painter, frame, 12, 11, 8, 1.25);
         panel(painter, frame, colors.surface, 12);
         paintIcon(painter, Icon::Screen, QRectF(111, 28, 14, 14), colors.textMuted);
-        caption(painter, QStringLiteral("Trail map"), QRectF(133, 24, 140, 22), colors.text);
+        caption(painter, i18n::text("Trail map"), QRectF(133, 24, 140, 22), colors.text);
         imageIn(painter, map_, content, map_.rect());
 
         const QRectF target(166, 66, 268, 130);
@@ -234,9 +237,11 @@ private:
         panel(painter, frame, colors.surface, 12);
         paintIcon(painter, Icon::Region, QRectF(75, 27, 15, 15), colors.accent);
         caption(painter, QStringLiteral("FreezeCut"), QRectF(98, 23, 104, 24), colors.text);
-        paintIcon(painter, Icon::Copy, QRectF(406, 27, 14, 14), colors.textMuted);
-        panel(painter, QRectF(433, 25, 44, 20), colors.accent, 5);
-        caption(painter, QStringLiteral("Save"), QRectF(443, 25, 32, 20), colors.onAccent, 11);
+        const QString save = i18n::text("Save");
+        const int saveWidth = QFontMetrics(theme::font(11, theme::Weight::Semibold)).horizontalAdvance(save) + 20;
+        paintIcon(painter, Icon::Copy, QRectF(450 - saveWidth, 27, 14, 14), colors.textMuted);
+        panel(painter, QRectF(477 - saveWidth, 25, saveWidth, 20), colors.accent, 5);
+        caption(painter, save, QRectF(487 - saveWidth, 25, saveWidth - 18, 20), colors.onAccent, 11);
         panel(painter, QRectF(71, 55, 26, 26), colors.accentSoft, 6);
         paintIcon(painter, Icon::Arrow, QRectF(76, 60, 16, 16), colors.accent);
         paintIcon(painter, Icon::Rectangle, QRectF(76, 95, 16, 16), colors.textMuted);
@@ -255,9 +260,9 @@ private:
         theme::paintShadow(painter, library, 10, 8, 5, 1.4);
         panel(painter, library, colors.raised, 10);
         paintIcon(painter, Icon::Library, QRectF(439, 160, 14, 14), colors.accent);
-        caption(painter, QStringLiteral("Library"), QRectF(460, 157, 80, 21), colors.text, 11);
+        caption(painter, i18n::text("Library"), QRectF(460, 157, 80, 21), colors.text, 11);
         imageIn(painter, map_, QRectF(439, 181, 48, 32), crop);
-        caption(painter, QStringLiteral("Original"), QRectF(493, 181, 50, 32), colors.textMuted, 10);
+        caption(painter, i18n::text("Original"), QRectF(493, 181, 50, 32), colors.textMuted, 10);
         painter.restore();
     }
 
@@ -275,11 +280,11 @@ WelcomeWindow::WelcomeWindow(QWidget *parent)
       preview_(new WelcomePreview(this)),
       heading_(theme::label({}, "welcomeHeading", this)),
       description_(theme::label({}, "welcomeDescription", this)),
-      back_(new Button(Button::Ghost, Icon::Back, QStringLiteral("Back"), this)),
-      next_(new Button(Button::Primary, Icon::None, QStringLiteral("Continue"), this))
+      back_(new Button(Button::Ghost, Icon::Back, i18n::text("Back"), this)),
+      next_(new Button(Button::Primary, Icon::None, i18n::text("Continue"), this))
 {
     setObjectName(QStringLiteral("welcome"));
-    setWindowTitle(QStringLiteral("Welcome to FreezeCut"));
+    setWindowTitle(i18n::text("Welcome to FreezeCut"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setMinimumSize(500, 414);
     resize(660, 456);
@@ -310,7 +315,7 @@ WelcomeWindow::WelcomeWindow(QWidget *parent)
 
     auto *footer = new QHBoxLayout;
     footer->setSpacing(8);
-    auto *open = new Button(Button::Ghost, Icon::None, QStringLiteral("Open FreezeCut"), this);
+    auto *open = new Button(Button::Ghost, Icon::None, i18n::text("Open FreezeCut"), this);
     for (auto *button : {back_, open, next_})
         button->setLarge(true);
     next_->setDefault(true);
@@ -345,12 +350,12 @@ void WelcomeWindow::showStep(int step)
 {
     step_ = step;
     const bool capture = step == 0;
-    heading_->setText(capture ? QStringLiteral("Capture just what you need")
-                             : QStringLiteral("Make it clear"));
-    description_->setText(capture ? QStringLiteral("Click a window or the desktop, or drag for a region.")
-                                 : QStringLiteral("Mark it up, copy the result, or reopen the original in Library."));
+    heading_->setText(capture ? i18n::text("Capture just what you need")
+                             : i18n::text("Make it clear"));
+    description_->setText(capture ? i18n::text("Click a window or the desktop, or drag for a region.")
+                                 : i18n::text("Mark it up, copy the result, or reopen the original in Library."));
     back_->setVisible(!capture);
-    next_->setText(capture ? QStringLiteral("Continue") : QStringLiteral("Try a capture"));
+    next_->setText(capture ? i18n::text("Continue") : i18n::text("Try a capture"));
     next_->setAccessibleName(next_->text());
     if (isVisible()) {
         preview_->showStep(step);

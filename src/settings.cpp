@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include "libraryprotocol.h"
+#include "localization.h"
 #include "tailscale.h"
 
 #ifdef FREEZECUT_MAC_APP_STORE
@@ -43,15 +44,21 @@ std::optional<QJsonObject> readObject(const QString &path, QString *error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 8192) {
-        report(error, QStringLiteral("Could not read FreezeCut settings."));
+        report(error, i18n::text("Could not read FreezeCut settings."));
         return {};
     }
     const auto document = QJsonDocument::fromJson(file.readAll());
     if (!document.isObject()) {
-        report(error, QStringLiteral("FreezeCut settings are not valid JSON."));
+        report(error, i18n::text("FreezeCut settings are not valid JSON."));
         return {};
     }
     return document.object();
+}
+
+QString readLanguage(const QJsonObject &object)
+{
+    const QString code = object.value(QStringLiteral("language")).toString();
+    return i18n::languages().contains(code) ? code : QStringLiteral("en");
 }
 
 LibrarySettings readLibrary(const QJsonObject &object, QString *error)
@@ -65,7 +72,7 @@ LibrarySettings readLibrary(const QJsonObject &object, QString *error)
     } else if (transport == QStringLiteral("tailscale")) {
         library.transport = LibraryTransport::Tailscale;
     } else if (transport != QStringLiteral("local")) {
-        report(error, QStringLiteral("Unknown library connection type."));
+        report(error, i18n::text("Unknown library connection type."));
         return {};
     }
     const auto port = object.value(QStringLiteral("port"));
@@ -99,7 +106,7 @@ HostedLibrarySettings readHostedLibrary(const QJsonValue &value, QString *error)
     if (value.isUndefined())
         return {};
     if (!value.isObject()) {
-        report(error, QStringLiteral("Could not read the library on this computer's settings."));
+        report(error, i18n::text("Could not read the library on this computer's settings."));
         return {};
     }
 
@@ -110,7 +117,7 @@ HostedLibrarySettings readHostedLibrary(const QJsonValue &value, QString *error)
     const auto share = object.value(QStringLiteral("share"));
     if ((!enabled.isUndefined() && !enabled.isBool()) || (!directory.isUndefined() && !directory.isString())
         || (!token.isUndefined() && !token.isString()) || (!share.isUndefined() && !share.isBool())) {
-        report(error, QStringLiteral("Could not read the library on this computer's settings."));
+        report(error, i18n::text("Could not read the library on this computer's settings."));
         return {};
     }
     HostedLibrarySettings hosted;
@@ -134,7 +141,7 @@ QString hostedConnectionError(const AppSettings &settings)
     const auto &hosted = settings.hostedLibrary;
     if (hosted.enabled && library.transport == LibraryTransport::Local && library.token == hosted.token
         && library.port != hosted.port)
-        return QStringLiteral("The library on this computer and its connection must use the same port.");
+        return i18n::text("The library on this computer and its connection must use the same port.");
     return {};
 }
 } // namespace
@@ -142,24 +149,24 @@ QString hostedConnectionError(const AppSettings &settings)
 QString LibrarySettings::validationError() const
 {
     if (!validPort(port))
-        return QStringLiteral("Port must be between 1 and 65535.");
+        return i18n::text("Port must be between 1 and 65535.");
     if (*this == LibrarySettings{})
         return {};
 
     static const QRegularExpression safeHost(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\\z"));
     static const QRegularExpression safeDevice(QStringLiteral("\\A[ -~]{1,48}\\z"));
     if (transport == LibraryTransport::Ssh && !safeHost.match(sshHost).hasMatch())
-        return QStringLiteral("Enter an SSH host or alias using letters, numbers, dots, underscores, or hyphens.");
+        return i18n::text("Enter an SSH host or alias using letters, numbers, dots, underscores, or hyphens.");
     if (transport == LibraryTransport::Local && !sshHost.isEmpty())
-        return QStringLiteral("A local connection does not use an SSH host.");
+        return i18n::text("A local connection does not use an SSH host.");
     if (transport == LibraryTransport::Tailscale && (!sshHost.isEmpty() || normalizedTailscaleAddress(address).isEmpty()))
-        return QStringLiteral("Paste a FreezeCut connection code with a valid Tailscale address.");
+        return i18n::text("Paste a FreezeCut connection code with a valid Tailscale address.");
     if (transport != LibraryTransport::Tailscale && !address.isEmpty())
-        return QStringLiteral("A Tailscale address requires a Tailscale connection.");
+        return i18n::text("A Tailscale address requires a Tailscale connection.");
     if (!LibraryProtocol::isToken(token))
-        return QStringLiteral("Enter the library access token (32–256 letters, numbers, underscores, or hyphens).");
+        return i18n::text("Enter the library access token (32–256 letters, numbers, underscores, or hyphens).");
     if (!safeDevice.match(device).hasMatch() || device.trimmed().isEmpty())
-        return QStringLiteral("Enter a device label of 1–48 printable ASCII characters.");
+        return i18n::text("Enter a device label of 1–48 printable ASCII characters.");
     return {};
 }
 
@@ -181,16 +188,16 @@ QString LibrarySettings::storageKey() const
 QString HostedLibrarySettings::validationError() const
 {
     if (!validPort(port))
-        return QStringLiteral("Port must be between 1 and 65535.");
+        return i18n::text("Port must be between 1 and 65535.");
     if (!enabled && directory.isEmpty() && token.isEmpty() && !share)
         return {};
 
     const QString path = QDir::cleanPath(QDir::fromNativeSeparators(directory));
     if (directory.size() > 2048 || directory.contains(QChar::Null) || !QDir::isAbsolutePath(path)
         || path.startsWith(QStringLiteral(":")) || QDir(path).isRoot())
-        return QStringLiteral("Choose a folder for the library on this computer.");
+        return i18n::text("Choose a folder for the library on this computer.");
     if (!LibraryProtocol::isToken(token))
-        return QStringLiteral("The library on this computer needs a valid access token.");
+        return i18n::text("The library on this computer needs a valid access token.");
     return {};
 }
 
@@ -300,7 +307,7 @@ QString libraryConnectionCode(const LibrarySettings &settings)
 std::optional<LibrarySettings> librarySettingsFromConnectionCode(const QString &code, const QString &device,
                                                                QString *error)
 {
-    const QString invalid = QStringLiteral("Paste a valid FreezeCut connection code.");
+    const QString invalid = i18n::text("Paste a valid FreezeCut connection code.");
     report(error, invalid);
     if (code.size() > 512)
         return {};
@@ -367,6 +374,13 @@ static QString movedFromLegacyDirectory(const QString &path)
 }
 #endif
 
+QString loadLanguage(const QString &directory)
+{
+    // Choose the language before reporting any errors in the rest of the profile.
+    const auto object = readObject(QDir(directory).filePath(QStringLiteral("settings.json")), nullptr);
+    return object ? readLanguage(*object) : QStringLiteral("en");
+}
+
 AppSettings loadSettings(const QString &directory, QString *error)
 {
     report(error, {});
@@ -378,7 +392,7 @@ AppSettings loadSettings(const QString &directory, QString *error)
         return {};
     if (object->value(QStringLiteral("schemaVersion")).toInt() != 1
         || !object->value(QStringLiteral("library")).isObject()) {
-        report(error, QStringLiteral("Unsupported FreezeCut settings format."));
+        report(error, i18n::text("Unsupported FreezeCut settings format."));
         return {};
     }
     QString readError;
@@ -394,7 +408,8 @@ AppSettings loadSettings(const QString &directory, QString *error)
     }
     AppSettings settings{library, object->value(QStringLiteral("useSystemRegionShortcut")).toBool(), hosted,
                          object->value(QStringLiteral("autoCopyScreenshot")).toBool(true),
-                         object->value(QStringLiteral("showCaptureNotification")).toBool(true)};
+                         object->value(QStringLiteral("showCaptureNotification")).toBool(true),
+                         readLanguage(*object)};
 #ifdef FREEZECUT_MAC_APP_STORE
     settings.hostedLibrary.directory = copiedDefaultLibraryDirectory(settings.hostedLibrary.directory, directory);
 #else
@@ -418,12 +433,12 @@ bool saveSettings(const AppSettings &settings, const QString &directory, QString
     if (!validation.isEmpty())
         return false;
     if (!QDir().mkpath(directory)) {
-        report(error, QStringLiteral("Could not create the FreezeCut settings folder."));
+        report(error, i18n::text("Could not create the FreezeCut settings folder."));
         return false;
     }
 #ifndef Q_OS_WIN
     if (!QFile::setPermissions(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
-        report(error, QStringLiteral("Could not protect the FreezeCut settings folder."));
+        report(error, i18n::text("Could not protect the FreezeCut settings folder."));
         return false;
     }
 #endif
@@ -436,6 +451,7 @@ bool saveSettings(const AppSettings &settings, const QString &directory, QString
     if (!library.address.isEmpty())
         libraryObject.insert(QStringLiteral("address"), library.address);
     QJsonObject object{{QStringLiteral("schemaVersion"), 1},
+                       {QStringLiteral("language"), settings.language},
                        {QStringLiteral("library"), libraryObject},
                        {QStringLiteral("useSystemRegionShortcut"), settings.useSystemRegionShortcut},
                        {QStringLiteral("autoCopyScreenshot"), settings.autoCopyScreenshot},
@@ -455,7 +471,7 @@ bool saveSettings(const AppSettings &settings, const QString &directory, QString
         || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
 #endif
         || file.write(bytes) != bytes.size() || !file.commit()) {
-        report(error, QStringLiteral("Could not save FreezeCut settings. %1").arg(file.errorString()));
+        report(error, i18n::text("Could not save FreezeCut settings. %1").arg(file.errorString()));
         return false;
     }
     return true;

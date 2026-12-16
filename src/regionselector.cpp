@@ -1,5 +1,6 @@
 #include "regionselector.h"
 
+#include "localization.h"
 #include "theme.h"
 
 #include <QCloseEvent>
@@ -173,13 +174,13 @@ public:
         setMouseTracking(true);
         setCursor(Qt::CrossCursor);
         setFocusPolicy(Qt::StrongFocus);
-        setWindowTitle(QStringLiteral("FreezeCut — Select region"));
-        setAccessibleDescription(QStringLiteral("Click a window to capture it or click the desktop for the screen. "
+        setWindowTitle(i18n::text("FreezeCut — Select region"));
+        setAccessibleDescription(i18n::text("Click a window to capture it or click the desktop for the screen. "
                                                 "Drag for a region. Press Esc or right-click to cancel."));
 
-        cancel_ = new QPushButton(QStringLiteral("Cancel  ·  Esc"), this);
-        cancel_->setAccessibleName(QStringLiteral("Cancel region selection"));
-        cancel_->setToolTip(QStringLiteral("Press Esc or right-click to cancel"));
+        cancel_ = new QPushButton(i18n::text("Cancel  ·  Esc"), this);
+        cancel_->setAccessibleName(i18n::text("Cancel region selection"));
+        cancel_->setToolTip(i18n::text("Press Esc or right-click to cancel"));
         cancel_->setCursor(Qt::PointingHandCursor);
         cancel_->setFont(theme::font(13, theme::Weight::Medium));
         cancel_->installEventFilter(this);
@@ -543,8 +544,8 @@ private:
     const QImage image_;
     const QRectF layout_;
     const bool fit_;
-    const QString windowHint_ = QStringLiteral("Click to capture this window  ·  Drag for a region");
-    const QString screenHint_ = QStringLiteral("Click to capture the screen  ·  Drag for a region");
+    const QString windowHint_ = i18n::text("Click to capture this window  ·  Drag for a region");
+    const QString screenHint_ = i18n::text("Click to capture the screen  ·  Drag for a region");
     const QFont instructionFont_ = theme::font(13, theme::Weight::Semibold);
     QRect instructions_;
     QPointF hover_{-1, -1};

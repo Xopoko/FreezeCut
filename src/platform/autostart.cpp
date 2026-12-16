@@ -1,4 +1,5 @@
 #include "autostart.h"
+#include "localization.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -198,19 +199,19 @@ State Detail::fileSnapshot(const QString &path, QString *error)
     if (!entry.exists() && !entry.isSymLink())
         return {};
     if (entry.isSymLink() || !entry.isFile()) {
-        fail(error, QStringLiteral("The FreezeCut startup entry is not a regular file."));
+        fail(error, i18n::text("The FreezeCut startup entry is not a regular file."));
         return {};
     }
 
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        fail(error, QStringLiteral("Could not read the FreezeCut startup entry. %1").arg(file.errorString()));
+        fail(error, i18n::text("Could not read the FreezeCut startup entry. %1").arg(file.errorString()));
         return {};
     }
     constexpr qint64 maxEntrySize = 64 * 1024;
     const QByteArray contents = file.read(maxEntrySize + 1);
     if (file.error() != QFileDevice::NoError || contents.size() > maxEntrySize) {
-        fail(error, QStringLiteral("Could not read the FreezeCut startup entry."));
+        fail(error, i18n::text("Could not read the FreezeCut startup entry."));
         return {};
     }
     return {contents};
@@ -225,17 +226,17 @@ bool Detail::restoreFile(const QString &path, const State &state, QString *error
         QFile file(path);
         if (file.remove() || (!entry.exists() && !entry.isSymLink()))
             return true;
-        return fail(error, QStringLiteral("Could not remove the FreezeCut startup entry. %1").arg(file.errorString()));
+        return fail(error, i18n::text("Could not remove the FreezeCut startup entry. %1").arg(file.errorString()));
     }
     if (entry.isSymLink() || (entry.exists() && !entry.isFile()))
-        return fail(error, QStringLiteral("Could not create the FreezeCut startup entry."));
+        return fail(error, i18n::text("Could not create the FreezeCut startup entry."));
     if (!QDir().mkpath(entry.absolutePath()))
-        return fail(error, QStringLiteral("Could not create the startup folder."));
+        return fail(error, i18n::text("Could not create the startup folder."));
 
     const QByteArray contents = state.entry.toByteArray();
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() || !file.commit())
-        return fail(error, QStringLiteral("Could not save the FreezeCut startup entry. %1").arg(file.errorString()));
+        return fail(error, i18n::text("Could not save the FreezeCut startup entry. %1").arg(file.errorString()));
     return true;
 }
 
@@ -253,14 +254,14 @@ State snapshot(QString *error)
     QSettings run(runKey, QSettings::NativeFormat);
     const QVariant registered = run.value(runValue);
     if (run.status() != QSettings::NoError) {
-        fail(error, QStringLiteral("Could not read the Windows startup setting."));
+        fail(error, i18n::text("Could not read the Windows startup setting."));
         return {};
     }
     return {registered};
 #else
     const QString path = entryPath();
     if (path.isEmpty()) {
-        fail(error, QStringLiteral("Could not find the startup folder."));
+        fail(error, i18n::text("Could not find the startup folder."));
         return {};
     }
     return Detail::fileSnapshot(path, error);
@@ -279,12 +280,12 @@ bool restore(const State &state, QString *error)
         run.remove(runValue);
     run.sync();
     if (run.status() != QSettings::NoError)
-        return fail(error, QStringLiteral("Could not save the Windows startup setting."));
+        return fail(error, i18n::text("Could not save the Windows startup setting."));
     return true;
 #else
     const QString path = entryPath();
     if (path.isEmpty())
-        return fail(error, QStringLiteral("Could not find the startup folder."));
+        return fail(error, i18n::text("Could not find the startup folder."));
     return Detail::restoreFile(path, state, error);
 #endif
 }
@@ -295,20 +296,20 @@ State startupEntry(const QString &executable, QString *error)
 {
     const QFileInfo executableFile(executable);
     if (!executableFile.isFile() || !executableFile.isExecutable()) {
-        fail(error, QStringLiteral("Could not find the FreezeCut application to start at login."));
+        fail(error, i18n::text("Could not find the FreezeCut application to start at login."));
         return {};
     }
 #ifdef Q_OS_WIN
     const QString command = Detail::windowsCommand(executable);
     if (command.isEmpty()) {
-        fail(error, QStringLiteral("Move FreezeCut to a shorter folder path and try again."));
+        fail(error, i18n::text("Move FreezeCut to a shorter folder path and try again."));
         return {};
     }
     return {command};
 #else
     const QByteArray contents = entryContents(executable);
     if (contents.isEmpty()) {
-        fail(error, QStringLiteral("Move FreezeCut to a folder with a simpler name and try again."));
+        fail(error, i18n::text("Move FreezeCut to a folder with a simpler name and try again."));
         return {};
     }
     return {contents};

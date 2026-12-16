@@ -1,4 +1,5 @@
 #include "textscan.h"
+#include "localization.h"
 
 #include <QImage>
 #include <QRegularExpression>
@@ -57,7 +58,7 @@ Result recognize(const QImage &source, const QString &)
         if (!input)
             input = image.convertToFormat(QImage::Format_ARGB32_Premultiplied).toCGImage();
         if (!input)
-            return {{}, QStringLiteral("Could not prepare the screenshot for text scanning.")};
+            return {{}, i18n::text("Could not prepare the screenshot for text scanning.")};
 
         auto *request = [VNRecognizeTextRequest new];
         request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
@@ -74,7 +75,7 @@ Result recognize(const QImage &source, const QString &)
         const bool succeeded = [handler performRequests:@[request] error:nullptr];
         CGImageRelease(input);
         if (!succeeded)
-            return {{}, QStringLiteral("macOS could not scan text in this screenshot.")};
+            return {{}, i18n::text("macOS could not scan text in this screenshot.")};
 
         Result result;
         for (VNRecognizedTextObservation *observation in request.results) {
