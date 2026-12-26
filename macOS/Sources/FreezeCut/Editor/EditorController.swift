@@ -9,7 +9,6 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSToolbarDel
     private let onCapture: (Bool) -> Void
     private let onLibrary: () -> Void
     private let onSettings: () -> Void
-    private let onClose: () -> Void
     private var isDiscarding = false
 
     /// Asks before closing with unsaved marks. Returns true to discard them.
@@ -23,11 +22,10 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSToolbarDel
     }
 
     init(onCapture: @escaping (Bool) -> Void, onLibrary: @escaping () -> Void,
-         onSettings: @escaping () -> Void, onClose: @escaping () -> Void, language: String = Languages.current) {
+         onSettings: @escaping () -> Void, language: String = Languages.current) {
         self.onCapture = onCapture
         self.onLibrary = onLibrary
         self.onSettings = onSettings
-        self.onClose = onClose
         let window = EditorWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                   backing: .buffered, defer: true)
@@ -225,8 +223,6 @@ final class EditorController: NSWindowController, NSWindowDelegate, NSToolbarDel
         model.view.canvas.finishDraft()
         model.view.canvas.cancel()
         model.hideMessage()
-        // The app may upload the image here. Keep the marks until then so a redaction is never lost.
-        onClose()
         if isDiscarding {
             isDiscarding = false
             model.setImage(model.history?.source)

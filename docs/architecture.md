@@ -10,11 +10,12 @@ The Swift 6.4 package in `macOS/` builds the menu bar app and the command-line e
 | `Capture` | Freeze displays with ScreenCaptureKit, overlay the selection in AppKit, crop across displays, and capture an individual window on click. |
 | `Notification`, `ImageActions` | Show a nonactivating panel, drag PNGs through the pasteboard and save with the system save panel. |
 | `Editor`, `OCR` | SwiftUI controls, an AppKit canvas, Core Graphics and Accelerate markup, and on-device Vision text recognition with selectable word bounds. |
-| `Welcome`, `Preferences`, `Settings`, `Localization` | First launch, login registration, capture preferences, shared library configuration and language. |
-| `History`, `LibrarySource`, `LibraryUI` | Store PNGs, thumbnails and metadata, manage a capture's upload destination, and browse local or shared screenshots. |
-| `Hosting`, `Sync` | Serve and consume the same HTTP API as the other clients. The direct download uses OpenSSH stdio forwarding for SSH connections. |
+| `Welcome`, `Preferences`, `Settings`, `Localization` | First launch, login registration, capture preferences and language. |
+| `History`, `LibrarySource`, `LibraryUI` | Store original PNGs, thumbnails and metadata, and browse the captures on this Mac. |
 
-The default profile is `~/.frameline`. The Store build uses its own container and the `APP_STORE` compilation condition. Both use the same schema for settings, captures and queues as the previous Mac app.
+The default profile is `~/.frameline`. The Store build uses its own container and the `APP_STORE` compilation condition. Both read the original capture format. The app reads language and capture options from the old `settings.json` until the first save. It stores the new choices in `preferences.json` and leaves the older file untouched.
+
+The Mac app is local only. It has no library server, remote connections, uploads or sync, and the Store build needs no network entitlements. Library reads the original captures in `history` and the standard `library` folders under the current and legacy profiles. Each refresh builds an in-memory list of metadata so paging through the grid does not rescan the folders. Library connections and hosting described below apply to Windows and Linux.
 
 ## Windows and Linux app
 
@@ -60,23 +61,21 @@ Platform code sits behind `Q_OS_…` checks next to the feature it serves, or in
 
 Every successful capture goes to `~/.frameline/history` before the notification appears. Library reads that folder directly and can also show captures from older libraries hosted on this computer. Clicking the notification opens the pending image in the editor. Dismissing the notification leaves the image available through **Open FreezeCut** while the tray app runs.
 
-With uploads enabled, closing the editor, replacing a capture or quitting queues the latest version. The Mac menu bar app follows this rule even with notifications off, giving the user time to redact the image. Windows and Linux queue the original immediately when notifications are off. On all platforms, `freezecut capture … --no-preview` queues the original immediately.
+On Windows and Linux with uploads enabled, closing the editor, replacing a capture or quitting queues the latest version. The original is queued immediately when notifications are off. `freezecut capture … --no-preview` queues the original immediately.
 
 ## Library queue
 
-Each client writes each capture (PNG, thumbnail, `metadata.json`) to a staging directory and then renames it into the queue, so a queued entry is always complete. Queues live in `~/.frameline/queues/<key>`. The key hashes the transport, destination, port and token so captures queued for one library stay with that library.
+The queue is part of the Windows and Linux app. The client writes each capture (PNG, thumbnail, `metadata.json`) to a staging directory and then renames it into the queue, so a queued entry is always complete. Queues live in `~/.frameline/queues/<key>`. The key hashes the transport, destination, port and token so captures queued for one library stay with that library.
 
 Several FreezeCut processes (tray, CLI, GNOME hotkey) may share a queue. Each entry is uploaded under a lock file, and before queueing or uploading the client rereads the saved settings so that a process started with old settings stops when archiving is turned off or the destination changes. Uploads use the capture's UUID, so retrying after a failure is safe: the server answers an identical retry with `204`.
 
-For SSH destinations the Windows and Linux client runs `ssh -L` with `BatchMode=yes` and `StrictHostKeyChecking=yes` and waits for a marker line before sending requests.
+For SSH destinations the client runs `ssh -L` with `BatchMode=yes` and `StrictHostKeyChecking=yes` and waits for a marker line before sending requests.
 
-The Mac app uses `ssh -W` to reach the remote loopback server without a local TCP listener. It uses the same noninteractive authentication and host key checks.
-
-For Tailscale destinations, each client verifies that the address in the code is reachable through Tailscale. The Mac client binds directly to the tunnel interface and its source address. Windows and Linux relay HTTP through a local listener bound to the private route. If the private route is unavailable, uploads stay queued.
+For Tailscale destinations, the client verifies that the address in the code is reachable through Tailscale. It relays HTTP through a local listener bound to the private route. If the private route is unavailable, uploads stay queued.
 
 ## Library servers
 
-The embedded library runs in the desktop process, including when FreezeCut starts in the tray at login. The application saves the hosting settings and starts the server again on subsequent launches. It stores each capture and its metadata under `~/.frameline/library` by default, separate from the standalone server's SQLite database.
+The embedded library runs in the Windows and Linux desktop process, including when FreezeCut starts in the tray at login. The application saves the hosting settings and starts the server again on subsequent launches. It stores each capture and its metadata under `~/.frameline/library` by default, separate from the standalone server's SQLite database.
 
 The server listens on loopback for the local client. When sharing is enabled and Tailscale is connected, it also listens on the computer's verified Tailscale address. The connection code carries this address, the server port and a generated access token. Devices that receive the code need access to the same Tailscale network.
 

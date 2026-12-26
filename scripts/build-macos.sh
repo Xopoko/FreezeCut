@@ -94,22 +94,22 @@ cp -X -- "$root/resources/FreezeCutInfo.plist.in" "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "${build_number:-$version}" "$plist"
 cp -X -- "$root/LICENSE" "$root/resources/FreezeCut.icns" "$resources/"
-cp -X -- "$root"/resources/i18n/*.json "$resources/i18n/"
+# The catalogs are shared with Windows and Linux. Bundle only the messages this app uses.
+xcrun swift "$root/scripts/filter-macos-translations.swift" "$root/macOS/Sources" "$resources/i18n" "$root"/resources/i18n/*.json
 
 # System permission prompts use the macOS language, independently of the in-app choice.
-for catalog in en "$resources"/i18n/*.json; do
+prompt=$(plutil -extract NSScreenCaptureUsageDescription raw -o - "$plist")
+for catalog in en "$root"/resources/i18n/*.json; do
     language=$(basename -- "$catalog" .json)
+    text=$prompt
+    if [[ $language != en ]]; then
+        text=$(plutil -extract "${prompt//./\\.}" raw -o - "$catalog") \
+            || fail "Missing screen capture prompt translation in $language.json"
+    fi
     strings="$resources/$language.lproj/InfoPlist.strings"
     mkdir -- "$resources/$language.lproj"
     plutil -create xml1 "$strings"
-    for key in NSLocalNetworkUsageDescription NSScreenCaptureUsageDescription; do
-        text=$(plutil -extract "$key" raw -o - "$plist")
-        if [[ $language != en ]]; then
-            text=$(plutil -extract "${text//./\\.}" raw -o - "$catalog") \
-                || fail "Missing $key translation in $language.json"
-        fi
-        plutil -insert "$key" -string "$text" "$strings"
-    done
+    plutil -insert NSScreenCaptureUsageDescription -string "$text" "$strings"
 done
 
 codesign --force --sign - --timestamp=none "$bundle"

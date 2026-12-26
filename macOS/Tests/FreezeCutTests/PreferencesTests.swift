@@ -6,165 +6,60 @@ import Testing
 struct PreferencesTests {
     private final class Backend {
         var saves: [Settings] = []
-        var checks: [LibrarySettings] = []
         var logins: [Bool] = []
         var loginUndone = false
         var closed = false
-        var checkError: Error?
         var saveError: Error?
-        var hostPort: Int?
-        var address: String? = "100.64.0.1"
     }
 
-    private static let token = String(repeating: "a", count: 43)
     private let backend = Backend()
 
-    private func model(_ settings: Settings = Settings()) -> PreferencesModel {
+    private func model(login: @escaping @MainActor () throws -> Bool = { false }) -> PreferencesModel {
         let backend = backend
-        let model = PreferencesModel(settings: settings, services: PreferencesServices(
-            root: URL(filePath: "/tmp/freezecut-profile"),
-            device: "Test Mac",
-            save: {
-                if let error = backend.saveError { throw error }
-                backend.saves.append($0)
-            },
-            reload: {
-                var stored = backend.saves.last
-                if let port = backend.hostPort { stored?.hostedLibrary.port = port }
-                return stored
-            },
-            check: {
-                backend.checks.append($0)
-                if let error = backend.checkError { throw error }
-            },
-            tailscaleAddress: { backend.address },
-            tailscaleInstalled: { true },
-            loginState: { false },
-            changeLogin: { enabled in
-                backend.logins.append(enabled)
-                return { backend.loginUndone = true }
-            },
-            hostRetryDelay: .zero))
+        let model = PreferencesModel(settings: Settings(), login: .init(state: login, change: { enabled in
+            backend.logins.append(enabled)
+            return { backend.loginUndone = true }
+        }), onSave: {
+            if let error = backend.saveError { throw error }
+            backend.saves.append($0)
+        })
         model.onClose = { backend.closed = true }
         return model
     }
 
-    private func remote() -> LibrarySettings {
-        LibrarySettings(transport: .tailscale, token: Self.token, address: "100.64.0.2")
-    }
-
-    @Test func savesCaptureOptionsWithoutTouchingLibraryOrLogin() {
+    @Test func savesOptionsWithoutTouchingLogin() {
         let model = model()
-        model.draft.autoCopy = false
-        model.draft.showNotification = false
-        model.draft.systemRegionShortcut = true
-        model.draft.language = "ru"
-        model.submit()
         var expected = Settings()
         expected.autoCopyScreenshot = false
         expected.showCaptureNotification = false
         expected.useSystemRegionShortcut = true
         expected.language = "ru"
+        model.settings = expected
+        #expect(model.languageChanged)
+        model.save()
         #expect(backend.saves == [expected])
-        #expect(backend.closed && backend.checks.isEmpty && backend.logins.isEmpty)
-    }
-
-    @Test func connectsOnlyAfterSuccessfulCheck() async {
-        let model = model()
-        model.draft.mode = .connect
-        model.draft.code = " \(remote().connectionCode)\n"
-        backend.checkError = FreezeCutError("offline")
-        model.submit()
-        #expect(model.busy)
-        await model.testTask?.value
-        #expect(backend.saves.isEmpty && !backend.closed && !model.busy)
-        #expect(model.status == .init(kind: .failure, text: "offline"))
-
-        backend.checkError = nil
-        model.submit()
-        await model.testTask?.value
-        #expect(backend.closed)
-        #expect(backend.saves.first?.library.address == "100.64.0.2")
-        #expect(backend.saves.first?.library.device == "Test Mac")
-        #expect(backend.saves.first?.library.autoArchive == true)
-    }
-
-    @Test func cancellingACheckNeverSaves() async {
-        let model = model()
-        model.draft.mode = .connect
-        model.draft.code = remote().connectionCode
-        model.submit()
-        model.cancel()
-        await model.testTask?.value
-        #expect(backend.saves.isEmpty)
-    }
-
-    @Test func invalidInputIsReportedAndFocused() {
-        let model = model()
-        model.draft.mode = .connect
-        model.draft.code = "SF1-broken"
-        model.submit()
-        #expect(model.status?.kind == .failure && model.focus == .code)
-
-        model.draft.mode = .advanced
-        #expect(model.status == nil)
-        model.draft.token = Self.token
-        model.draft.port = "70000"
-        model.submit()
-        #expect(model.status?.kind == .failure && model.focus == .port)
-        #expect(backend.saves.isEmpty && backend.checks.isEmpty)
-    }
-
-    @Test func hostingUsesTheStoredPortAndOffersACode() async throws {
-        backend.hostPort = 20000
-        let model = model()
-        model.draft.mode = .host
-        model.draft.share = true
-        #expect(model.saveTitle == L("Create shared library"))
-        model.submit()
-        await model.hostTask?.value
-        await model.tailscaleTask?.value
-
-        let saved = try #require(backend.saves.first)
-        #expect(saved.hostedLibrary.enabled && saved.hostedLibrary.share)
-        #expect(saved.hostedLibrary.directory == "/tmp/freezecut-profile/library")
-        #expect(saved.library.token == saved.hostedLibrary.token && saved.library.port == saved.hostedLibrary.port)
-        #expect(!backend.closed && model.savedOnce && model.hostState == .running)
-        let code = try LibrarySettings.from(code: #require(model.hostedConnectionCode), device: "Other")
-        #expect(code.port == 20000 && code.address == "100.64.0.1" && code.token == saved.hostedLibrary.token)
-
-        model.draft.share = false
-        #expect(model.hostedConnectionCode == nil && model.saveTitle == L("Apply sharing"))
-    }
-
-    @Test func stoppingHostingKeepsItsFolderAndToken() {
-        var settings = Settings()
-        settings.hostedLibrary = HostedSettings(enabled: true, directory: "/tmp/shots", token: Self.token, share: true)
-        let model = model(settings)
-        model.draft.mode = .local
-        #expect(model.stopsHosting)
-        model.submit()
-        #expect(backend.saves.first?.library == LibrarySettings())
-        #expect(backend.saves.first?.hostedLibrary == HostedSettings(directory: "/tmp/shots", token: Self.token))
-    }
-
-    @Test func unreachableHostOffersToStartAgain() async {
-        var settings = Settings()
-        settings.hostedLibrary = HostedSettings(enabled: true, directory: "/tmp/shots", token: Self.token)
-        backend.checkError = FreezeCutError("refused")
-        let model = model(settings)
-        model.start()
-        await model.hostTask?.value
-        #expect(model.hostState == .failed("refused") && model.saveTitle == L("Start hosting"))
+        #expect(backend.closed && backend.logins.isEmpty)
     }
 
     @Test func failedSaveRestoresLoginSetting() {
         backend.saveError = FreezeCutError("disk full")
         let model = model()
-        model.draft.login = true
-        model.submit()
+        model.startsAtLogin = true
+        model.save()
         #expect(backend.logins == [true] && backend.loginUndone && !backend.closed)
-        #expect(model.status == .init(kind: .failure, text: "disk full"))
+        #expect(model.error == "disk full")
+    }
+
+    @Test func savingAgainRefreshesAnEnabledLoginItem() {
+        model(login: { true }).save()
+        #expect(backend.logins == [true] && backend.closed && !backend.loginUndone)
+    }
+
+    @Test func unreadableLoginItemIsLeftAlone() {
+        let model = model(login: { throw FreezeCutError("not a file") })
+        #expect(model.loginProblem == "not a file")
+        model.save()
+        #expect(backend.logins.isEmpty && backend.saves.count == 1)
     }
 }
 

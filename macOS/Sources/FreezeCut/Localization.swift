@@ -32,7 +32,7 @@ enum Languages {
     }()
 
     static let current: String = {
-        guard let data = try? Files.read(Profile.root.appending(path: "settings.json"), limit: 8192),
+        guard let data = try? Profile.data(at: Profile.root),
               let code = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["language"] as? String,
               all.contains(where: { $0.code == code }) else { return "en" }
         return code

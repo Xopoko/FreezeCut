@@ -8,13 +8,11 @@ enum LibraryKey { case left, right, up, down, home, end, open, escape, fit, actu
 
 @MainActor @Observable
 final class LibraryModel {
-    typealias ListLoader = @MainActor (_ shared: Bool, _ cursor: String?) async throws -> LibraryPage
-    typealias ImageLoader = @MainActor (_ shared: Bool, _ id: String, _ thumbnail: Bool) async throws -> CGImage
+    typealias ListLoader = @MainActor (_ cursor: Int?) async throws -> LibraryPage
+    typealias ImageLoader = @MainActor (_ id: String, _ thumbnail: Bool) async throws -> CGImage
 
-    private(set) var hasShared = false
-    private(set) var shared = false
     private(set) var items: [LibraryItem] = []
-    private(set) var nextCursor: String?
+    private(set) var nextCursor: Int?
     private(set) var listing = false
     private(set) var listError: String?
     private(set) var thumbnails: [String: CGImage] = [:]
@@ -39,8 +37,6 @@ final class LibraryModel {
     @ObservationIgnored private let loadPage: ListLoader
     @ObservationIgnored private let loadImage: ImageLoader
     @ObservationIgnored private(set) var needsRefresh = true
-    @ObservationIgnored private var sourceGeneration = 0
-    @ObservationIgnored private var listTask: Task<Void, Never>?
     @ObservationIgnored private var imageTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var visible: Set<String> = []
@@ -60,39 +56,6 @@ final class LibraryModel {
 
     // MARK: List
 
-    func setHasShared(_ value: Bool) {
-        hasShared = value
-        if !value { setShared(false) }
-    }
-
-    func setShared(_ value: Bool) {
-        guard value != shared else { return }
-        shared = value
-        reset()
-        refresh()
-    }
-
-    /// Drops what came from the previous shared library. Local captures stay as they are.
-    func resetShared() {
-        if shared { reset() }
-    }
-
-    private func reset() {
-        sourceGeneration += 1
-        listTask?.cancel()
-        closeViewer(refreshing: false)
-        listing = false
-        listError = nil
-        items = []
-        nextCursor = nil
-        selection = nil
-        thumbnails = [:]
-        failed = []
-        queue = []
-        loading = []
-        needsRefresh = true
-    }
-
     func invalidate() { needsRefresh = true }
 
     func refreshIfNeeded() {
@@ -110,14 +73,12 @@ final class LibraryModel {
         request(cursor: nil)
     }
 
-    private func request(cursor: String?) {
+    private func request(cursor: Int?) {
         listing = true
         listError = nil
-        let generation = sourceGeneration
-        listTask = Task {
+        Task {
             let result: Result<LibraryPage, any Error>
-            do { result = .success(try await loadPage(shared, cursor)) } catch { result = .failure(error) }
-            guard generation == sourceGeneration else { return }
+            do { result = .success(try await loadPage(cursor)) } catch { result = .failure(error) }
             listing = false
             finish(result, first: cursor == nil)
         }
@@ -179,10 +140,8 @@ final class LibraryModel {
         while loading.count < Self.parallelThumbnails, !queue.isEmpty {
             let id = queue.removeFirst()
             loading.insert(id)
-            let generation = sourceGeneration
             Task {
-                let thumbnail = try? await loadImage(shared, id, true)
-                guard generation == sourceGeneration else { return }
+                let thumbnail = try? await loadImage(id, true)
                 loading.remove(id)
                 if let thumbnail {
                     thumbnails[id] = thumbnail
@@ -216,16 +175,14 @@ final class LibraryModel {
         open(items[openedIndex + offset].id)
     }
 
-    func closeViewer() { closeViewer(refreshing: true) }
-
-    private func closeViewer(refreshing: Bool) {
+    func closeViewer() {
         onCancelScan()
         imageTask?.cancel()
         opened = nil
         image = nil
         imageError = nil
         dismissToast()
-        if refreshing { refreshIfNeeded() }
+        refreshIfNeeded()
     }
 
     func requestImage() {
@@ -238,7 +195,7 @@ final class LibraryModel {
         zoom = .fit
         imageTask = Task {
             let result: Result<CGImage, any Error>
-            do { result = .success(try await loadImage(shared, id, false)) } catch { result = .failure(error) }
+            do { result = .success(try await loadImage(id, false)) } catch { result = .failure(error) }
             guard !Task.isCancelled else { return }
             switch result {
             case .success(let loaded): image = loaded

@@ -12,10 +12,11 @@ Build and test the release candidate from a clean checkout. The repository's **B
 Use a fresh profile and sample screenshots for these checks:
 
 1. Verify full-screen capture, region selection, save, copy, and keyboard navigation before configuring a library.
-2. Capture a sample screenshot with **Sync across devices** set to **Local only** and open **Library** while the editor is still open. Check that the capture appears. Quit and reopen FreezeCut, then check that the capture is still available.
-3. Under **Settings → Sync across devices → Host here**, select **Create shared library**. Enable **Access from other devices**, apply sharing, copy the code and use **Connect** on another computer signed in to the same Tailscale account. Verify browsing and automatic upload in **Shared**. Disconnect Tailscale, check that local captures remain available and uploads wait in the queue, then reconnect and confirm they arrive. Turn sharing off and verify local history again.
-4. Enable **Start FreezeCut when I sign in**, sign out and back in, and verify FreezeCut starts in the tray and serves the library. Launch the app again and check that the running instance opens its window. Disable the setting and verify it stays off at the next login.
-5. Connect to a disposable standalone library over SSH and verify browsing and automatic upload. Confirm that upgrading preserves settings and queued captures, and that queued captures stay with their original library when you switch destinations.
+2. Capture a sample screenshot and open **Library** while the editor is still open. Check that the capture appears. Quit and reopen FreezeCut, then check that the capture is still available.
+3. On Windows and Linux, set **Sync across devices** to **Local only** and repeat the previous check. Under **Settings → Sync across devices → Host here**, select **Create shared library**. Enable **Access from other devices**, apply sharing, copy the code and use **Connect** on another computer signed in to the same Tailscale account. Verify browsing and automatic upload in **Shared**. Disconnect Tailscale, check that local captures remain available and uploads wait in the queue, then reconnect and confirm they arrive. Turn sharing off and verify local history again.
+4. Enable **Start FreezeCut when I sign in**, sign out and back in, and verify FreezeCut starts in the tray or menu bar. On Windows and Linux, check that it also serves the library. Launch the app again and check that the running instance opens its window. Disable the setting and verify it stays off at the next login.
+5. On Windows and Linux, connect to a disposable standalone library over SSH and verify browsing and automatic upload. Confirm that upgrading preserves settings and queued captures, and that queued captures stay with their original library when you switch destinations.
+6. On macOS, upgrade a profile from an earlier version that hosted a library on the same Mac. Check that Library shows the original history and the older local captures, and that Settings offers no sync, sharing or hosting. While the app runs, check that it opens no network connections or listening ports.
 
 ## Windows dependencies
 
@@ -99,7 +100,7 @@ Sign a distribution package with the existing Apple Distribution and Mac Install
 
 The Store build keeps its Library in its App Sandbox container. To carry over a history from a direct download, quit both apps and copy captures from `~/.frameline/history` to the Store build's `history` folder in its container. The [privacy policy](../PRIVACY.md) lists the container path.
 
-The Mac App Store build supports local and Tailscale library connections. Use the direct download for SSH libraries, which need access to your existing SSH configuration and keys.
+The Mac App Store build and the direct download both use a local Library only. Before uploading, inspect the signed app with `codesign -d --entitlements -` and check that it has no `com.apple.security.network.client` or `com.apple.security.network.server` entitlement.
 
 Publish the exact application source under `v<version>-mac-app-store.<build>` on GitHub.
 

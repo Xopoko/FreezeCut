@@ -46,17 +46,6 @@ struct LibraryView: View {
     }
 
     @ToolbarContentBuilder private var listTools: some ToolbarContent {
-        if model.hasShared {
-            ToolbarItem(placement: .primaryAction) {
-                Picker(L("Screenshot source"), selection: Binding(get: { model.shared }, set: { model.setShared($0) })) {
-                    Text(L("This device")).tag(false)
-                    Text(L("Shared")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityLabel(L("Screenshot source"))
-            }
-        }
         ToolbarItemGroup(placement: .primaryAction) {
             Button(L("Refresh"), systemImage: "arrow.clockwise") { model.refresh() }
                 .help(L("Refresh") + "  ·  ⌘R")
@@ -150,8 +139,7 @@ private struct LibraryGrid: View {
             } else {
                 ContentUnavailableView(
                     L("No screenshots yet"), systemImage: "photo.on.rectangle.angled",
-                    description: Text(model.shared ? L("Screenshots uploaded from connected devices appear here.")
-                                                   : L("Take a screenshot to see it here.")))
+                    description: Text(L("Take a screenshot to see it here.")))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

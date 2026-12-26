@@ -7,7 +7,7 @@
 <p align="center">
   <strong>Capture it. Mark it up. Share it.</strong><br>
   A fast, native screenshot tool for Windows, macOS and Linux,<br>
-  with an optional library you host yourself.
+  with a local screenshot library.
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 - **Markup before sharing.** Redact covers sensitive details in the edited image. Blur softens details. Annotate with arrows, pen or rectangles, with full undo.
 - **Copy text from a screenshot.** Scan on your device, then select words on the image or copy all the text at once.
 - **Native on every desktop.** Swift, AppKit and SwiftUI on macOS, C++ and Qt Widgets on Windows and Linux. Capture, edit and save without an account. It follows your system's light or dark appearance.
-- **Automatic local history.** Open Library to find your captures on this device. You can also share screenshots across devices through Tailscale or an existing SSH library.
+- **Automatic local history.** Open Library to find your captures on this device. On Windows and Linux, the direct downloads can also share screenshots across devices through Tailscale or an existing SSH library.
 - **Scriptable.** Capture from the command line or a desktop shortcut, straight to a PNG.
 
 ## A closer look
@@ -70,7 +70,7 @@ Version 0.5.0 was released as Frameline. Its Windows launcher is `bin/FramelineG
 - **macOS 14.4+**: move `FreezeCut.app` to Applications, allow it in **System Settings → Privacy & Security → Screen & System Audio Recording**, then reopen it.
 - **Ubuntu 24.04, amd64**: `sudo apt install ./freezecut_<version>_amd64.deb`. Works on X11 and on GNOME Wayland through the screenshot portal.
 
-FreezeCut was previously called Frameline and ScreenFrame. Quit the old app before opening FreezeCut for the first time. Your settings, local captures, queued uploads and library carry over. On Ubuntu the new package replaces `frameline` and `screenframe` and keeps both commands working. On macOS, grant screen recording permission if prompted.
+FreezeCut was previously called Frameline and ScreenFrame. Quit the old app before opening FreezeCut for the first time. Your settings, local captures and library carry over, along with queued uploads on Windows and Linux. On Ubuntu the new package replaces `frameline` and `screenframe` and keeps both commands working. On macOS, grant screen recording permission if prompted.
 
 ## Usage
 
@@ -134,7 +134,11 @@ If the global shortcuts portal is missing, bind `freezecut capture full` and `fr
 
 FreezeCut saves the original of each new capture on this device and shows it in **Library**. Open it from the editor, the tray or `freezecut library`.
 
-### Sync across devices
+On macOS, Library is local only. It shows the original captures in your history and can also read a library folder that an earlier version hosted on the same Mac. The app does not sync, upload or host screenshots, and it cannot open a library on another computer.
+
+### Sync across devices on Windows and Linux
+
+These steps apply to the Windows ZIP and Ubuntu DEB.
 
 <img src="docs/media/settings.png" width="340" align="right" alt="FreezeCut settings with a shared library ready and a copy connection code button">
 

@@ -8,20 +8,20 @@ struct LibraryUITests {
     /// Answers each request only when the test says so.
     @MainActor
     final class Backend {
-        var lists: [(shared: Bool, cursor: String?, reply: CheckedContinuation<LibraryPage, any Error>)] = []
+        var lists: [(cursor: Int?, reply: CheckedContinuation<LibraryPage, any Error>)] = []
         var images: [(id: String, thumbnail: Bool, reply: CheckedContinuation<CGImage, any Error>)] = []
 
         func model() -> LibraryModel {
             LibraryModel(
-                list: { shared, cursor in
-                    try await withCheckedThrowingContinuation { self.lists.append((shared, cursor, $0)) }
+                list: { cursor in
+                    try await withCheckedThrowingContinuation { self.lists.append((cursor, $0)) }
                 },
-                image: { _, id, thumbnail in
+                image: { id, thumbnail in
                     try await withCheckedThrowingContinuation { self.images.append((id, thumbnail, $0)) }
                 })
         }
 
-        func list(_ ids: [String], next: String? = nil) async {
+        func list(_ ids: [String], next: Int? = nil) async {
             await until { !self.lists.isEmpty }
             lists.removeFirst().reply.resume(returning: LibraryPage(items: ids.map(item), nextCursor: next))
         }
@@ -32,14 +32,14 @@ struct LibraryUITests {
     @Test func pagesLoadNearTheEndWithoutDuplicates() async {
         let model = backend.model()
         model.refresh()
-        await backend.list(["a", "b", "c", "d"], next: "2")
+        await backend.list(["a", "b", "c", "d"], next: 4)
         await until { model.items.count == 4 }
         #expect(model.selection == "a" && !model.listing)
         model.appeared("a")
         #expect(!model.listing)
         model.appeared("d")
         await until { !backend.lists.isEmpty }
-        #expect(backend.lists[0].cursor == "2")
+        #expect(backend.lists[0].cursor == 4)
         await backend.list(["d", "e"])
         await until { model.items.count == 5 }
         #expect(model.items.map(\.id) == ["a", "b", "c", "d", "e"] && model.nextCursor == nil)
@@ -65,19 +65,11 @@ struct LibraryUITests {
         await drain()
     }
 
-    @Test func lateAnswersAreDropped() async throws {
+    @Test func lateImagesAreDropped() async throws {
         let model = backend.model()
-        model.setHasShared(true)
         model.refresh()
-        await until { backend.lists.count == 1 }
-        model.setShared(true)
-        await until { backend.lists.count == 2 }
-        #expect(backend.lists[1].shared)
-        await backend.list(["local"])
         await backend.list(["a", "b"])
-        await until { !model.items.isEmpty }
-        #expect(model.items.map(\.id) == ["a", "b"])
-
+        await until { model.items.count == 2 }
         let first = try picture(1), second = try picture(2)
         model.open("a")
         await until { backend.images.count == 1 }
@@ -88,48 +80,7 @@ struct LibraryUITests {
         backend.images[0].reply.resume(returning: first)
         for _ in 0..<20 { await Task.yield() }
         #expect(model.image === second)
-        model.setHasShared(false)
-        #expect(!model.shared && model.opened == nil && model.items.isEmpty)
         backend.images = []
-        await drain()
-    }
-
-    @Test func changingTheSharedLibraryForgetsThePreviousOne() async throws {
-        let model = backend.model()
-        model.setHasShared(true)
-        model.setShared(true)
-        await backend.list(["a", "b", "c"])
-        await until { model.items.count == 3 }
-        for id in ["a", "b"] { model.appeared(id) }
-        await until { backend.images.count == 2 }
-        backend.images.removeFirst().reply.resume(returning: try picture(1))
-        await until { model.thumbnails["a"] != nil }
-        model.open("b")
-        await until { backend.images.count == 2 }
-        model.refresh()
-        var cancelledScans = 0
-        model.onCancelScan = { cancelledScans += 1 }
-
-        model.resetShared()
-        #expect(model.shared && model.items.isEmpty && model.selection == nil && model.thumbnails.isEmpty)
-        #expect(model.opened == nil && model.image == nil && cancelledScans == 1 && model.needsRefresh)
-        model.refreshIfNeeded()
-        // The new library may hold the same screenshot, whose late answers must not mix with the old ones.
-        await backend.list(["b"])
-        await until { model.items.count == 1 && backend.images.count == 3 }
-        while backend.images.count > 1 { backend.images.removeFirst().reply.resume(returning: try picture(1)) }
-        for _ in 0..<20 { await Task.yield() }
-        #expect(model.thumbnails.isEmpty && model.image == nil && model.selection == "b")
-        let current = try picture(2)
-        backend.images.removeFirst().reply.resume(returning: current)
-        await until { model.thumbnails["b"] === current }
-
-        model.setShared(false)
-        await backend.list(["local"])
-        await until { model.items.count == 1 }
-        model.open("local")
-        model.resetShared()
-        #expect(model.opened?.id == "local" && model.items.count == 1)
         await drain()
     }
 

@@ -2,15 +2,13 @@ import SwiftUI
 
 @MainActor
 final class LibraryController: NSWindowController, NSWindowDelegate {
-    private let source: LibrarySource
     private let model: LibraryModel
     private let scan = ScanController()
 
     init(source: LibrarySource, onSettings: @escaping () -> Void) {
-        self.source = source
         model = LibraryModel(
-            list: { try await source.list(shared: $0, cursor: $1) },
-            image: { try await source.image(shared: $0, id: $1, thumbnail: $2) })
+            list: { try await source.list(cursor: $0) },
+            image: { try await source.image(id: $0, thumbnail: $1) })
         let window = LibraryWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
                                    styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                    backing: .buffered, defer: true)
@@ -18,7 +16,6 @@ final class LibraryController: NSWindowController, NSWindowDelegate {
 
         let locale = Locale(identifier: Languages.current)
         model.rightToLeft = locale.language.characterDirection == .rightToLeft
-        model.setHasShared(source.hasShared)
         let hosting = NSHostingController(rootView: LibraryView(model: model, onSettings: onSettings)
             .environment(\.locale, locale)
             .environment(\.layoutDirection, model.rightToLeft ? .rightToLeft : .leftToRight))
@@ -42,17 +39,10 @@ final class LibraryController: NSWindowController, NSWindowDelegate {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// Call after a capture is stored or the library settings change. A hidden window refreshes when shown.
+    /// Call after a capture is stored. A hidden window refreshes when shown.
     func reload() {
-        model.setHasShared(source.hasShared)
         model.invalidate()
         if window?.isVisible == true { model.refreshIfNeeded() }
-    }
-
-    /// Call after the source points at another shared library, so nothing from the previous one stays on screen.
-    func resetSource() {
-        model.resetShared()
-        reload()
     }
 
     override func showWindow(_ sender: Any?) {

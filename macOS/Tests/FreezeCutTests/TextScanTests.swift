@@ -1,5 +1,7 @@
 import AppKit
+import CoreML
 import Testing
+import Vision
 @testable import FreezeCut
 
 @MainActor
@@ -61,7 +63,57 @@ struct TextScanTests {
         #expect(selected.map(\.selected) == [false, true, true, false, false])
     }
 
-    @Test(.timeLimit(.minutes(5))) func recognizesWordsInPlace() async throws {
+    @Test func preparesTransparentTightCropsWithoutLeakingHiddenColors() throws {
+        var pixels = Data()
+        for y in 0..<6 {
+            for x in 0..<10 {
+                let glyph = (2..<8).contains(x) && (2..<4).contains(y)
+                pixels.append(contentsOf: glyph ? [0, 0, 0, 255] : [255, 0, 0, 0])
+            }
+        }
+        let provider = try #require(CGDataProvider(data: pixels as CFData))
+        let image = try #require(CGImage(width: 10, height: 6, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 40,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                                         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let output = try #require(TextScan.prepared(image, border: 24))
+        #expect(output.width == 58 && output.height == 54)
+        #expect(output.alphaInfo == .noneSkipLast)
+        let data = try #require(output.dataProvider?.data)
+        let bytes = try #require(CFDataGetBytePtr(data))
+        func rgb(_ x: Int, _ y: Int) -> [UInt8] {
+            let pixel = bytes + y * output.bytesPerRow + x * 4
+            return [pixel[0], pixel[1], pixel[2]]
+        }
+        #expect(rgb(28, 27) == [0, 0, 0])
+        #expect(rgb(24, 24).allSatisfy { (125...130).contains($0) })
+        #expect(rgb(0, 0) == rgb(24, 24) && rgb(57, 53) == rgb(24, 24))
+    }
+
+    // Some virtual Macs cannot execute even a standalone Vision request. Probe the OS directly
+    // so a FreezeCut error or an incorrect recognition result always fails the test.
+    private nonisolated static let visionCheck = Task.detached {
+        let sample = try await picture("Test", width: 400, height: 120, size: 44)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.automaticallyDetectsLanguage = true
+        if let cpu = try? request.supportedComputeStageDevices[.main]?.first(where: {
+            if case .cpu = $0 { true } else { false }
+        }) {
+            request.setComputeDevice(cpu, for: .main)
+        }
+        do {
+            try VNImageRequestHandler(cgImage: sample).perform([request])
+            return true
+        } catch {
+            print("Standalone Vision request failed: \(error)")
+            return false
+        }
+    }
+
+    @Test(.enabled("Requires a working Vision text recognizer") { try await TextScanTests.visionCheck.value },
+          .timeLimit(.minutes(5)))
+    func recognizesWordsInPlace() async throws {
         let image = try Self.picture("Hello world\nSecond line", width: 640, height: 160, size: 48, alpha: true)
         let page = try await TextScan.recognize(image)
         #expect(page.string == "Hello world\nSecond line")
@@ -72,7 +124,9 @@ struct TextScanTests {
         #expect(rest.string == "Second line")
     }
 
-    @Test(.timeLimit(.minutes(5))) func recognizesTightCrop() async throws {
+    @Test(.enabled("Requires a working Vision text recognizer") { try await TextScanTests.visionCheck.value },
+          .timeLimit(.minutes(5)))
+    func recognizesTightCrop() async throws {
         let image = try Self.picture("Hello world", width: 120, height: 22, size: 18)
         let page = try await TextScan.recognize(image)
         #expect(page.string == "Hello world")

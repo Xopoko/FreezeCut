@@ -36,8 +36,6 @@
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Frameline contributors</string>
-    <key>NSLocalNetworkUsageDescription</key>
-    <string>FreezeCut can share your screenshot library with devices you choose.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSScreenCaptureUsageDescription</key>

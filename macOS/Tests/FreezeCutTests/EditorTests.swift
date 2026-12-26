@@ -91,7 +91,7 @@ struct EditorTests {
     }
 
     @Test func mouseAndKeyboardEditTheScreenshot() throws {
-        let editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {}, onClose: {})
+        let editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {})
         let window = try #require(editor.window)
         #expect(editor.renderedImage == nil && !editor.hasEdits)
         let source = try image(200, 100) { _, _ in .white }
@@ -149,21 +149,8 @@ struct EditorTests {
         #expect(view.isFit && view.zoom < 1)
     }
 
-    @Test func closingReportsOnce() throws {
-        var closed = 0
-        let editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {}, onClose: { closed += 1 })
-        let window = try #require(editor.window)
-        window.orderOut(nil)
-        #expect(closed == 0)
-        window.close()
-        #expect(closed == 1 && editor.window === window)
-    }
-
     @Test func closingAsksAboutUnsavedMarks() throws {
-        var closedWith: CGImage?
-        var editor: EditorController!
-        editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {},
-                                  onClose: { closedWith = editor.renderedImage })
+        let editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {})
         var answers = [false, true]
         editor.confirmDiscard = { answers.removeFirst() }
         let window = try #require(editor.window)
@@ -179,18 +166,16 @@ struct EditorTests {
         #expect(window.performKeyEquivalent(with: try key("z", 6, [.command, .shift], in: window)) && editor.hasEdits)
 
         #expect(!editor.windowShouldClose(window))
-        #expect(editor.hasEdits && closedWith == nil)
+        #expect(editor.hasEdits)
+        #expect(try pixels(#require(editor.renderedImage)) == pixels(edited))
         #expect(editor.windowShouldClose(window))
         window.close()
-        #expect(try pixels(#require(closedWith)) == pixels(edited))
         #expect(editor.renderedImage === source && !editor.hasEdits)
     }
 
     @Test func unfinishedMarksBlockExportAndSurviveClosing() throws {
-        var closedWith: CGImage?, captures = 0
-        var editor: EditorController!
-        editor = EditorController(onCapture: { _ in captures += 1 }, onLibrary: {}, onSettings: {},
-                                  onClose: { closedWith = editor.renderedImage })
+        var captures = 0
+        let editor = EditorController(onCapture: { _ in captures += 1 }, onLibrary: {}, onSettings: {})
         let window = try #require(editor.window)
         let source = try image(200, 100) { _, _ in .white }
         editor.setImage(source)
@@ -217,11 +202,11 @@ struct EditorTests {
 
         window.close()
         #expect(!editor.hasDraft)
-        #expect(try pixel(#require(closedWith), 60, 40) == Pixel(0x13, 0x15, 0x22))
+        #expect(try pixel(#require(editor.renderedImage), 60, 40) == Pixel(0x13, 0x15, 0x22))
     }
 
     @Test(arguments: ["ar", "he", "en"]) func marksAreNotMirrored(language: String) throws {
-        let editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {}, onClose: {}, language: language)
+        let editor = EditorController(onCapture: { _ in }, onLibrary: {}, onSettings: {}, language: language)
         let window = try #require(editor.window)
         editor.setImage(try image(200, 100) { x, _ in x < 100 ? .black : .white })
         window.contentView?.layoutSubtreeIfNeeded()

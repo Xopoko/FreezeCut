@@ -57,11 +57,17 @@ struct LibraryItem: Codable, Identifiable, Sendable {
 
 struct LibraryPage: Sendable {
     let items: [LibraryItem]
-    let nextCursor: String?
+    let nextCursor: Int?
 }
 
 enum History {
-    private typealias Metadata = LibraryStore.Metadata
+    private struct Metadata: Codable {
+        let capturedAt: String
+        let width: Int
+        let height: Int
+        let device: String
+        let kind: String
+    }
 
     static func validID(_ id: String) -> Bool {
         id.utf8.count == 36 && UUID(uuidString: id)?.uuidString.lowercased() == id
@@ -69,8 +75,6 @@ enum History {
 
     private static let timestamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    // ISO8601FormatStyle can truncate a parsed millisecond when formatting it again.
-    // The cursor must preserve the exact timestamp to keep equal-time entries on the next page.
     private static let writer: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -78,10 +82,6 @@ enum History {
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
         return formatter
     }()
-
-    static func write(_ image: CGImage, item: LibraryItem, to directory: URL) throws {
-        try writePNG(PNG.data(image), image: image, item: item, to: directory)
-    }
 
     static func writePNG(_ data: Data, image: CGImage, item: LibraryItem, to directory: URL) throws {
         guard validID(item.id), item.kind == "full" || item.kind == "region" else {
@@ -118,15 +118,7 @@ enum History {
                            device: fields.device, kind: fields.kind, hasThumbnail: thumbnail(in: folder) != nil)
     }
 
-    static func list(in directories: [URL], cursor: String?) throws -> LibraryPage {
-        var before: (Date, String)?
-        if let cursor, !cursor.isEmpty {
-            let parts = cursor.components(separatedBy: "/")
-            guard parts.count == 2, let date = try? timestamp.parse(parts[0]), validID(parts[1]) else {
-                throw FreezeCutError(L("Invalid screenshot history page."))
-            }
-            before = (date, parts[1])
-        }
+    static func entries(in directories: [URL]) throws -> [LibraryItem] {
         var seen = Set<String>()
         var items: [LibraryItem] = []
         for (index, directory) in directories.enumerated() {
@@ -139,14 +131,11 @@ enum History {
             for name in names where validID(name) && !seen.contains(name) {
                 guard let item = entry(in: directory.appending(path: name)) else { continue }
                 seen.insert(name)
-                if let before, (item.capturedAt, item.id) >= before { continue }
                 items.append(item)
             }
         }
         items.sort { ($0.capturedAt, $0.id) > ($1.capturedAt, $1.id) }
-        let page = Array(items.prefix(50))
-        let next = items.count > page.count ? page.last.map { writer.string(from: $0.capturedAt) + "/" + $0.id } : nil
-        return LibraryPage(items: page, nextCursor: next)
+        return items
     }
 
     static func image(in directories: [URL], id: String, thumbnail: Bool) throws -> CGImage {
