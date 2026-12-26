@@ -49,9 +49,6 @@ QString takeoverDetails()
 {
 #if defined(Q_OS_WIN)
     return i18n::text("While FreezeCut is running, %1 opens region capture in place of Windows Search.").arg(regionKeys(true));
-#elif defined(Q_OS_MACOS)
-    return i18n::text("First turn off Screenshot and recording options in System Settings → Keyboard → "
-                          "Keyboard Shortcuts → Screenshots.");
 #else
     return i18n::text("If another app uses %1, free it in your desktop’s keyboard settings.").arg(regionKeys(true));
 #endif
@@ -342,10 +339,7 @@ struct SettingsWindow::Ui {
         group->addWidgetRow(autostart);
         column->addWidget(group);
         column->addSpacing(7);
-#if defined(Q_OS_MACOS) && defined(FREEZECUT_MAC_APP_STORE)
-        const auto startupDescription = i18n::text("macOS opens FreezeCut when you sign in. "
-            "Manage approval in System Settings → General → Login Items.");
-#elif defined(FREEZECUT_WINDOWS_STORE)
+#if defined(FREEZECUT_WINDOWS_STORE)
         const auto startupDescription = i18n::text("FreezeCut starts in the system tray, ready to capture.");
 #else
         const auto startupDescription = i18n::text("FreezeCut starts in the system tray, ready to capture and run your library.");
@@ -545,9 +539,7 @@ struct SettingsWindow::Ui {
         column->addWidget(paragraph(i18n::text("Connect to a library server you’ve already set up."),
                                     "caption", manualDetails));
         QStringList transports{i18n::text("This computer")};
-#ifndef FREEZECUT_MAC_APP_STORE
         transports.append(i18n::text("Over SSH"));
-#endif
         manualTransport = new Segmented(transports, manualDetails);
         manualTransport->setObjectName(QStringLiteral("libraryManualTransport"));
         manualTransport->setAccessibleName(i18n::text("Manual connection type"));
@@ -630,10 +622,6 @@ struct SettingsWindow::Ui {
             return Host;
         if (saved.library.transport == LibraryTransport::Tailscale)
             return Connect;
-#ifdef FREEZECUT_MAC_APP_STORE
-        if (saved.library.transport == LibraryTransport::Ssh)
-            return Off;
-#endif
         return saved.library == LibrarySettings{} ? Off : Advanced;
     }
 

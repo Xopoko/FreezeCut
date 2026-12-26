@@ -7,6 +7,10 @@ if [[ $# != 2 || "$2" != *.dmg ]]; then
 fi
 
 build_dir=$(cd -- "$1" && pwd -P)
+if [[ ! -d "$build_dir/FreezeCut.app" ]]; then
+    echo "Build FreezeCut.app first: bash scripts/build-macos.sh $1" >&2
+    exit 1
+fi
 mkdir -p -- "$(dirname -- "$2")"
 output_dir=$(cd -- "$(dirname -- "$2")" && pwd -P)
 output="$output_dir/$(basename -- "$2")"
@@ -18,41 +22,12 @@ fi
 work=$(mktemp -d "$output_dir/.freezecut-package.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 stage="$work/stage"
-cmake --install "$build_dir" --config Release --prefix "$stage"
 bundle="$stage/FreezeCut.app"
-plugins="$bundle/Contents/PlugIns"
-frameworks="$bundle/Contents/Frameworks"
 executable="$bundle/Contents/MacOS/FreezeCut"
-
-test -f "$plugins/platforms/libqcocoa.dylib"
-# PNG is built in. Keep JPEG support for library thumbnails.
-rm -f -- "$plugins"/imageformats/libq{gif,heif,icns,ico,svg,tga,tiff,wbmp,webp}.dylib \
-    "$plugins/iconengines/libqsvgicon.dylib"
-rm -rf -- "$plugins/generic" "$plugins/networkinformation" "$plugins/tls"
+mkdir -- "$stage"
+ditto "$build_dir/FreezeCut.app" "$bundle"
 
 architectures=$(lipo -archs "$executable")
-find "$bundle/Contents" -type f -perm -u=x -print0 >"$work/executables"
-while IFS= read -r -d '' binary; do
-    if slices=$(lipo -archs "$binary" 2>/dev/null); then
-        for architecture in $architectures; do
-            if [[ " $slices " != *" $architecture "* ]]; then
-                echo "Missing $architecture slice in $binary" >&2
-                exit 1
-            fi
-        done
-        if [[ "$architectures" != *' '* && "$slices" != "$architectures" ]]; then
-            lipo "$binary" -thin "$architectures" -output "$binary.thin"
-            chmod "$(stat -f '%Lp' "$binary")" "$binary.thin"
-            mv -f -- "$binary.thin" "$binary"
-        fi
-    fi
-done <"$work/executables"
-
-find "$plugins" "$frameworks" -type f -name '*.dylib' \
-    -exec codesign --force --sign - --timestamp=none {} +
-find "$frameworks" -maxdepth 1 -type d -name '*.framework' \
-    -exec codesign --force --sign - --timestamp=none {} +
-codesign --force --sign - --timestamp=none "$bundle"
 codesign --verify --deep --strict "$bundle"
 if [[ " $architectures " == *" $(uname -m) "* ]]; then
     "$executable" --version

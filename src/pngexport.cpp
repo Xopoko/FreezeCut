@@ -60,10 +60,6 @@ bool saveImageAs(QWidget *parent, const QImage &image, const QDateTime &captured
     }
     QString error;
     QSaveFile file(dialog.selectedFiles().constFirst());
-#ifdef FREEZECUT_MAC_APP_STORE
-    // The save panel may grant access to only the selected file, not a temporary sibling.
-    file.setDirectWriteFallback(true);
-#endif
     if (!writePng(image, file, &error)) {
         QMessageBox::warning(parent, i18n::text("Could not save screenshot"), error);
         return false;

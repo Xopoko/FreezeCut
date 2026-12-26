@@ -5,3 +5,6 @@
 /.cache/
 /.idea/
 /.vscode/
+
+/macOS/.build/
+/macOS/.swiftpm/

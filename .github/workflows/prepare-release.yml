@@ -11,9 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: windows-2022, target: windows-x64, qt-sdk: windows}
-          - {runner: macos-15, target: macos-universal, qt-sdk: macos}
-          - {runner: macos-15-intel, target: macos-intel-test, qt-sdk: macos}
+          - {runner: windows-2022, target: windows-x64}
+          - {runner: macos-26, target: macos-universal}
           - {runner: ubuntu-24.04, target: ubuntu-24.04-amd64}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -21,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
-        if: matrix.qt-sdk
+        if: runner.os == 'Windows'
         with:
           python-version: '3.12'
       - name: Read version
@@ -32,13 +31,13 @@ jobs:
           echo "FREEZECUT_VERSION=$version" >> "$GITHUB_ENV"
       - name: Restore Qt SDK
         id: qt-cache
-        if: matrix.qt-sdk
+        if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
           path: release-qt/sdk
           key: release-qt-${{ matrix.target }}-${{ hashFiles('scripts/release-qt.py', 'scripts/build-release-qt.py') }}
       - name: Prepare patched Qt sources
-        if: matrix.qt-sdk && (steps.qt-cache.outputs.cache-hit != 'true' || matrix.target != 'macos-intel-test')
+        if: runner.os == 'Windows'
         shell: bash
         run: python scripts/release-qt.py source release-qt
       - name: Enter Visual C++ developer environment
@@ -56,25 +55,10 @@ jobs:
       - name: Build patched Windows Qt SDK
         if: runner.os == 'Windows' && steps.qt-cache.outputs.cache-hit != 'true'
         run: python scripts/build-release-qt.py release-qt/source release-qt/build release-qt/sdk --platform windows
-      - name: Build patched macOS Qt SDK
-        if: runner.os == 'macOS' && steps.qt-cache.outputs.cache-hit != 'true'
+      - name: Prepare Qt notices
+        if: runner.os == 'Windows'
         shell: bash
-        env:
-          RELEASE_TARGET: ${{ matrix.target }}
-        run: |
-          args=()
-          if [[ "$RELEASE_TARGET" == macos-intel-test ]]; then
-            args+=(--arch x86_64)
-          fi
-          python scripts/build-release-qt.py release-qt/source release-qt/build release-qt/sdk --platform macos "${args[@]}"
-      - name: Prepare Qt notices and corresponding source archive
-        if: matrix.qt-sdk && matrix.target != 'macos-intel-test'
-        shell: bash
-        run: |
-          python scripts/release-qt.py notices release-qt/source release-qt/sdk release-qt/notices
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            python scripts/release-qt.py archive release-qt dist
-          fi
+        run: python scripts/release-qt.py notices release-qt/source release-qt/sdk release-qt/notices
       - name: Install build dependencies on Ubuntu
         if: runner.os == 'Linux'
         run: |
@@ -92,24 +76,16 @@ jobs:
       - name: Package Windows ZIP
         if: runner.os == 'Windows'
         run: ./scripts/package-windows.ps1 -BuildDirectory build -OutputZip "dist/FreezeCut-$env:FREEZECUT_VERSION-windows-x64.zip"
-      - name: Configure, build, and test on macOS
+      - name: Select Xcode with Swift 6.4
+        if: runner.os == 'macOS'
+        run: bash scripts/select-macos-xcode.sh
+      - name: Build, test, and package the universal macOS DMG
         if: runner.os == 'macOS'
         shell: bash
-        env:
-          RELEASE_TARGET: ${{ matrix.target }}
         run: |
-          if [[ "$RELEASE_TARGET" == macos-universal ]]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64' \
-              -DCMAKE_PREFIX_PATH="$PWD/release-qt/sdk" -DFREEZECUT_QT_NOTICES_DIR="$PWD/release-qt/notices"
-          else
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-              -DCMAKE_PREFIX_PATH="$PWD/release-qt/sdk"
-          fi
-          cmake --build build --parallel
-          ctest --test-dir build --output-on-failure
-      - name: Package universal macOS DMG
-        if: matrix.target == 'macos-universal'
-        run: bash scripts/package-macos.sh build "dist/FreezeCut-$FREEZECUT_VERSION-macOS-universal.dmg"
+          swift test --package-path macOS --scratch-path build/swift-tests
+          bash scripts/build-macos.sh build --universal
+          bash scripts/package-macos.sh build "dist/FreezeCut-$FREEZECUT_VERSION-macOS-universal.dmg"
       - name: Configure, build, and test on Ubuntu
         if: runner.os == 'Linux'
         run: |
@@ -127,8 +103,12 @@ jobs:
           test "$(freezecut --version)" = "FreezeCut $FREEZECUT_VERSION"
           test "$(frameline --version)" = "FreezeCut $FREEZECUT_VERSION"
           test "$(screenframe --version)" = "FreezeCut $FREEZECUT_VERSION"
+      - name: Archive the corresponding Qt source for Windows
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/release-qt.py source release-qt
+          python3 scripts/release-qt.py archive release-qt dist
       - name: Upload packages for aggregation
-        if: matrix.target != 'macos-intel-test'
         uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.target }}
@@ -140,8 +120,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  collect:
+  macos-intel:
     needs: package
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-macos-universal
+      - name: Start the packaged app on Intel
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/FreezeCut" FreezeCut-*-macOS-universal.dmg
+          "$RUNNER_TEMP/FreezeCut/FreezeCut.app/Contents/MacOS/FreezeCut" --version
+          hdiutil detach "$RUNNER_TEMP/FreezeCut"
+
+  collect:
+    needs: [package, macos-intel]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

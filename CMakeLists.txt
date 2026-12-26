@@ -1,17 +1,38 @@
 cmake_minimum_required(VERSION 3.21.1)
 
-if(CMAKE_HOST_APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET 14.4 CACHE STRING "Minimum macOS version")
+if(CMAKE_HOST_APPLE)
+    # The macOS app is a Swift package. Building it needs neither Qt nor a C++ compiler.
+    project(FreezeCut LANGUAGES NONE)
+    include(CTest)
+
+    add_custom_target(freezecut ALL
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build-macos.sh" "${CMAKE_CURRENT_BINARY_DIR}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Building FreezeCut.app"
+        USES_TERMINAL VERBATIM)
+    # Merging into an older bundle would break its code signature, so never touch an existing one.
+    install(CODE "
+        set(destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FreezeCut.app\")
+        if(NOT IS_DIRECTORY \"${CMAKE_CURRENT_BINARY_DIR}/FreezeCut.app\")
+            message(FATAL_ERROR \"Build FreezeCut.app before installing it.\")
+        endif()
+        if(EXISTS \"\${destination}\" OR IS_SYMLINK \"\${destination}\")
+            message(FATAL_ERROR \"\${destination} already exists. Move it away and install again.\")
+        endif()")
+    install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/FreezeCut.app" DESTINATION . USE_SOURCE_PERMISSIONS)
+
+    if(BUILD_TESTING)
+        add_test(NAME freezecut_macos
+            COMMAND swift test --package-path "${CMAKE_CURRENT_SOURCE_DIR}/macOS"
+                --scratch-path "${CMAKE_CURRENT_BINARY_DIR}/swift-tests")
+    endif()
+    return()
 endif()
 
 project(FreezeCut VERSION 0.6.0 LANGUAGES CXX)
 
-option(FREEZECUT_MAC_APP_STORE "Build FreezeCut for the Mac App Store" OFF)
 option(FREEZECUT_WINDOWS_STORE "Build FreezeCut for the Microsoft Store" OFF)
 option(FREEZECUT_LINUX_SNAP "Build FreezeCut for the Snap Store" OFF)
-if(FREEZECUT_MAC_APP_STORE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    message(FATAL_ERROR "FREEZECUT_MAC_APP_STORE is only supported on macOS.")
-endif()
 if(FREEZECUT_WINDOWS_STORE AND NOT WIN32)
     message(FATAL_ERROR "FREEZECUT_WINDOWS_STORE is only supported on Windows.")
 endif()
@@ -38,17 +59,6 @@ endif()
 include(CTest)
 include(GNUInstallDirs)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Concurrent)
-
-if(FREEZECUT_MAC_APP_STORE)
-    set(FREEZECUT_MAC_BUILD_NUMBER "" CACHE STRING "Mac App Store build number")
-    if(NOT FREEZECUT_MAC_BUILD_NUMBER MATCHES "^[1-9][0-9]*$")
-        message(FATAL_ERROR "Set FREEZECUT_MAC_BUILD_NUMBER to a positive integer.")
-    endif()
-    get_target_property(qt_features Qt6::Core QT_ENABLED_PUBLIC_FEATURES)
-    if(NOT "appstore_compliant" IN_LIST qt_features)
-        message(FATAL_ERROR "Build Qt with -feature-appstore-compliant for the Mac App Store.")
-    endif()
-endif()
 
 if(MSVC)
     add_compile_options(/utf-8)
@@ -128,32 +138,6 @@ if(WIN32)
         target_compile_definitions(freezecut_core PUBLIC FREEZECUT_WINDOWS_STORE
             FREEZECUT_STORE_SOURCE_URL="https://github.com/Xopoko/FreezeCut/releases/tag/v${PROJECT_VERSION}-microsoft-store.${FREEZECUT_WINDOWS_STORE_BUILD_NUMBER}")
     endif()
-elseif(APPLE)
-    enable_language(OBJCXX)
-    set_target_properties(freezecut_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
-    set(mac_sources src/platform/macos_capture.mm src/platform/macos_reducedmotion.mm src/platform/macos_textscan.mm)
-    target_sources(freezecut_core PRIVATE ${mac_sources})
-    set_source_files_properties(${mac_sources} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-    find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
-    find_library(CARBON_FRAMEWORK Carbon REQUIRED)
-    find_library(APPLICATION_SERVICES_FRAMEWORK ApplicationServices REQUIRED)
-    find_library(SCREEN_CAPTURE_KIT_FRAMEWORK ScreenCaptureKit REQUIRED)
-    find_library(CORE_GRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
-    find_library(CORE_ML_FRAMEWORK CoreML REQUIRED)
-    find_library(VISION_FRAMEWORK Vision REQUIRED)
-    target_link_libraries(freezecut_core PRIVATE
-        ${CARBON_FRAMEWORK} ${APPLICATION_SERVICES_FRAMEWORK} ${SCREEN_CAPTURE_KIT_FRAMEWORK}
-        ${CORE_GRAPHICS_FRAMEWORK} ${APPKIT_FRAMEWORK} ${VISION_FRAMEWORK} ${CORE_ML_FRAMEWORK} objc)
-    if(FREEZECUT_MAC_APP_STORE)
-        find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
-        find_library(SERVICE_MANAGEMENT_FRAMEWORK ServiceManagement REQUIRED)
-        target_compile_definitions(freezecut_core PUBLIC FREEZECUT_MAC_APP_STORE
-            FREEZECUT_STORE_SOURCE_URL="https://github.com/Xopoko/FreezeCut/releases/tag/v${PROJECT_VERSION}-mac-app-store.${FREEZECUT_MAC_BUILD_NUMBER}")
-        target_sources(freezecut_core PRIVATE src/platform/macos_autostart.mm src/platform/macos_paths.mm)
-        set_source_files_properties(src/platform/macos_autostart.mm src/platform/macos_paths.mm
-            PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-        target_link_libraries(freezecut_core PRIVATE ${FOUNDATION_FRAMEWORK} ${SERVICE_MANAGEMENT_FRAMEWORK})
-    endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)
     find_package(X11 REQUIRED COMPONENTS xcb)
@@ -168,42 +152,8 @@ else()
     message(FATAL_ERROR "FreezeCut supports Windows, macOS and Linux.")
 endif()
 
-qt_add_executable(freezecut MACOSX_BUNDLE src/main.cpp resources/resources.qrc)
+qt_add_executable(freezecut src/main.cpp resources/resources.qrc)
 target_link_libraries(freezecut PRIVATE freezecut_core)
-if(APPLE)
-    set_target_properties(freezecut PROPERTIES
-        OUTPUT_NAME FreezeCut
-        MACOSX_BUNDLE_BUNDLE_NAME FreezeCut
-        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.xopoko.Frameline
-        MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-        MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
-        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/FreezeCutInfo.plist.in"
-        MACOSX_BUNDLE_ICON_FILE FreezeCut.icns)
-    target_sources(freezecut PRIVATE resources/FreezeCut.icns)
-    set_source_files_properties(resources/FreezeCut.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    # System permission prompts use the macOS language, independently of the in-app choice.
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${catalogs})
-    set(network_source "FreezeCut can share your screenshot library with devices you choose.")
-    set(capture_source "FreezeCut captures the screen when you choose to take a screenshot.")
-    foreach(catalog IN ITEMS en ${catalogs})
-        get_filename_component(language "${catalog}" NAME_WE)
-        if(language STREQUAL "en")
-            set(network_prompt "${network_source}")
-            set(capture_prompt "${capture_source}")
-        else()
-            file(READ "${catalog}" messages)
-            string(JSON network_prompt GET "${messages}" "${network_source}")
-            string(JSON capture_prompt GET "${messages}" "${capture_source}")
-        endif()
-        set(strings_file "${CMAKE_CURRENT_BINARY_DIR}/${language}.lproj/InfoPlist.strings")
-        configure_file(resources/InfoPlist.strings.in "${strings_file}" @ONLY ESCAPE_QUOTES)
-        target_sources(freezecut PRIVATE "${strings_file}")
-        set_source_files_properties("${strings_file}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/${language}.lproj")
-    endforeach()
-    if(FREEZECUT_MAC_APP_STORE)
-        set_target_properties(freezecut PROPERTIES MACOSX_BUNDLE_BUNDLE_VERSION "${FREEZECUT_MAC_BUILD_NUMBER}")
-    endif()
-endif()
 
 if(WIN32)
     set_source_files_properties(resources/windows.rc PROPERTIES
@@ -216,47 +166,30 @@ if(WIN32)
     install(FILES $<TARGET_FILE:freezecut> DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME frameline.exe)
 endif()
 
-install(TARGETS freezecut BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS freezecut RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-if(WIN32 OR APPLE)
+if(WIN32)
     set(FREEZECUT_QT_NOTICES_DIR "" CACHE PATH "Directory containing notices for the bundled Qt SDK")
     if(NOT FREEZECUT_QT_NOTICES_DIR AND FRAMELINE_QT_NOTICES_DIR)
         set(FREEZECUT_QT_NOTICES_DIR "${FRAMELINE_QT_NOTICES_DIR}")
     endif()
-    if((FREEZECUT_MAC_APP_STORE OR FREEZECUT_WINDOWS_STORE)
-            AND NOT EXISTS "${FREEZECUT_QT_NOTICES_DIR}/README.txt")
+    if(FREEZECUT_WINDOWS_STORE AND NOT EXISTS "${FREEZECUT_QT_NOTICES_DIR}/README.txt")
         message(FATAL_ERROR "Set FREEZECUT_QT_NOTICES_DIR to the notices for the bundled Qt SDK.")
     endif()
-    if(WIN32)
-        set(notice_destination .)
-    else()
-        set(notice_destination FreezeCut.app/Contents/Resources)
-    endif()
-    install(FILES LICENSE DESTINATION ${notice_destination})
+    install(FILES LICENSE DESTINATION .)
     if(FREEZECUT_QT_NOTICES_DIR)
-        install(DIRECTORY "${FREEZECUT_QT_NOTICES_DIR}/" DESTINATION ${notice_destination}/Qt-notices)
-        install(FILES docs/release.md DESTINATION ${notice_destination} RENAME RELEASE.md)
+        install(DIRECTORY "${FREEZECUT_QT_NOTICES_DIR}/" DESTINATION ./Qt-notices)
+        install(FILES docs/release.md DESTINATION . RENAME RELEASE.md)
     endif()
-    if(WIN32)
-        set(deploy_target FreezeCutGUI)
-        if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
-            set(deploy_options
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
+        qt_generate_deploy_app_script(TARGET FreezeCutGUI OUTPUT_SCRIPT deploy_script
+            DEPLOY_TOOL_OPTIONS
                 --skip-plugin-types generic,networkinformation,tls
                 --exclude-plugins qgif,qico
                 --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw
                 --no-compiler-runtime --no-translations)
-        endif()
     else()
-        set(deploy_target freezecut)
-        if(FREEZECUT_MAC_APP_STORE)
-            set(deploy_options -appstore-compliant -no-codesign)
-        endif()
-    endif()
-    if(deploy_options)
-        qt_generate_deploy_app_script(TARGET ${deploy_target} OUTPUT_SCRIPT deploy_script
-            DEPLOY_TOOL_OPTIONS ${deploy_options})
-    else()
-        qt_generate_deploy_app_script(TARGET ${deploy_target} OUTPUT_SCRIPT deploy_script)
+        qt_generate_deploy_app_script(TARGET FreezeCutGUI OUTPUT_SCRIPT deploy_script)
     endif()
     install(SCRIPT ${deploy_script})
 endif()
@@ -310,10 +243,4 @@ if(BUILD_TESTING)
     add_test(NAME freezecut_cli_help COMMAND freezecut --help)
     add_test(NAME freezecut_cli_rejects_invalid_options COMMAND freezecut capture full --no-preview)
     set_tests_properties(freezecut_cli_rejects_invalid_options PROPERTIES WILL_FAIL TRUE)
-    if(APPLE)
-        add_test(NAME freezecut_macos_menu_bar_only
-            COMMAND /usr/bin/plutil -extract LSUIElement raw -expect bool
-                "$<TARGET_BUNDLE_CONTENT_DIR:freezecut>/Info.plist")
-        set_tests_properties(freezecut_macos_menu_bar_only PROPERTIES PASS_REGULAR_EXPRESSION "^true")
-    endif()
 endif()

@@ -11,7 +11,7 @@
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
 #  include <iphlpapi.h>
-#elif defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#elif defined(Q_OS_LINUX)
 #  include <netinet/in.h>
 #  include <sys/socket.h>
 #endif
@@ -49,7 +49,7 @@ bool pinTailInterface(qintptr socket, const QHostAddress &source)
     return setsockopt(static_cast<SOCKET>(socket), v6 ? IPPROTO_IPV6 : IPPROTO_IP,
                       v6 ? IPV6_UNICAST_IF : IP_UNICAST_IF,
                       reinterpret_cast<const char *>(&option), sizeof(option)) == 0;
-#elif defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#elif defined(Q_OS_LINUX)
     QNetworkInterface match;
     for (const auto &interface : QNetworkInterface::allInterfaces()) {
         if (!interface.flags().testFlag(QNetworkInterface::IsUp))
@@ -64,17 +64,10 @@ bool pinTailInterface(qintptr socket, const QHostAddress &source)
     }
     if (!match.isValid())
         return false;
-#  if defined(Q_OS_MACOS)
-    const bool v6 = source.protocol() == QAbstractSocket::IPv6Protocol;
-    const auto option = static_cast<unsigned int>(match.index());
-    return setsockopt(static_cast<int>(socket), v6 ? IPPROTO_IPV6 : IPPROTO_IP,
-                      v6 ? IPV6_BOUND_IF : IP_BOUND_IF, &option, sizeof(option)) == 0;
-#  else
     // Initial device binding on a new socket needs no capability on supported Linux kernels.
     const QByteArray name = match.name().toLocal8Bit();
     return setsockopt(static_cast<int>(socket), SOL_SOCKET, SO_BINDTODEVICE,
                       name.constData(), static_cast<socklen_t>(name.size() + 1)) == 0;
-#  endif
 #else
     return false;
 #endif

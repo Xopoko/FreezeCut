@@ -10,8 +10,6 @@
 #include "platform/windows_shortcuts.h"
 #include <QAbstractNativeEventFilter>
 #include <qt_windows.h>
-#elif defined(Q_OS_MACOS)
-#include <Carbon/Carbon.h>
 #elif defined(Q_OS_LINUX)
 #include "platform/portal_request.h"
 #include <QDBusArgument>
@@ -25,30 +23,6 @@
 #endif
 
 namespace {
-
-#if defined(Q_OS_MACOS)
-bool systemUsesRegionShortcut()
-{
-    CFArrayRef shortcuts = nullptr;
-    if (CopySymbolicHotKeys(&shortcuts) != noErr || !shortcuts)
-        return false;
-
-    bool enabled = false;
-    for (CFIndex i = 0; i < CFArrayGetCount(shortcuts) && !enabled; ++i) {
-        const auto shortcut = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(shortcuts, i));
-        const auto key = static_cast<CFNumberRef>(CFDictionaryGetValue(shortcut, kHISymbolicHotKeyCode));
-        const auto modifiers = static_cast<CFNumberRef>(CFDictionaryGetValue(shortcut, kHISymbolicHotKeyModifiers));
-        int keyCode = 0;
-        int modifierMask = 0;
-        enabled = CFDictionaryGetValue(shortcut, kHISymbolicHotKeyEnabled) == kCFBooleanTrue
-            && key && CFNumberGetValue(key, kCFNumberIntType, &keyCode) && keyCode == kVK_ANSI_5
-            && modifiers && CFNumberGetValue(modifiers, kCFNumberIntType, &modifierMask)
-            && modifierMask == (cmdKey | shiftKey);
-    }
-    CFRelease(shortcuts);
-    return enabled;
-}
-#endif
 
 #if defined(Q_OS_LINUX)
 const auto shortcutsInterface = QStringLiteral("org.freedesktop.portal.GlobalShortcuts");
@@ -362,13 +336,6 @@ public:
             if (!systemRegion_)
                 UnregisterHotKey(nullptr, 2);
         }
-#elif defined(Q_OS_MACOS)
-        for (const auto key : keys_) {
-            if (key)
-                UnregisterEventHotKey(key);
-        }
-        if (handler_)
-            RemoveEventHandler(handler_);
 #endif
     }
 
@@ -389,22 +356,6 @@ public:
         } else {
             registered[1] = RegisterHotKey(nullptr, 2, modifiers, '2');
         }
-#elif defined(Q_OS_MACOS)
-        const EventTypeSpec events[] = {{kEventClassKeyboard, kEventHotKeyPressed},
-                                        {kEventClassKeyboard, kEventHotKeyReleased}};
-        const auto target = GetApplicationEventTarget();
-        if (InstallEventHandler(target, handleHotkey, 2, events, this, &handler_) == noErr) {
-            constexpr auto modifiers = cmdKey | optionKey | shiftKey;
-            registered[0] = RegisterEventHotKey(kVK_ANSI_1, modifiers, {signature, 1},
-                                                target, 0, &keys_[0]) == noErr;
-            if (!systemRegion_) {
-                registered[1] = RegisterEventHotKey(kVK_ANSI_2, modifiers, {signature, 2},
-                                                    target, 0, &keys_[1]) == noErr;
-            } else if (!systemUsesRegionShortcut()) {
-                registered[1] = RegisterEventHotKey(kVK_ANSI_5, cmdKey | shiftKey, {signature, 2},
-                                                    target, kEventHotKeyExclusive, &keys_[1]) == noErr;
-            }
-        }
 #elif defined(Q_OS_LINUX)
         if (Portal::isWayland()) {
             portal_ = std::make_unique<PortalShortcuts>(owner_, systemRegion_);
@@ -415,13 +366,7 @@ public:
         registered = x11_->start(systemRegion_);
 #endif
         QString warning;
-#if defined(Q_OS_MACOS)
-        if (systemRegion_ && !registered[1]) {
-            warning = i18n::text("⌘⇧5 is unavailable. Disable Screenshot and recording options in System Settings → "
-                         "Keyboard → Keyboard Shortcuts → Screenshots, then restart FreezeCut.");
-        }
-#endif
-        if (warning.isEmpty() && (!registered[0] || !registered[1])) {
+        if (!registered[0] || !registered[1]) {
             warning = i18n::text("Some shortcuts could not be registered. You can still capture from the FreezeCut window.");
         }
         emit owner_.statusChanged(registered[0], registered[1], warning);
@@ -454,30 +399,6 @@ private:
         emit owner_.captureRequested(event->wParam == 2);
         return true;
     }
-#elif defined(Q_OS_MACOS)
-    static OSStatus handleHotkey(EventHandlerCallRef, EventRef event, void *context)
-    {
-        EventHotKeyID key{};
-        if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID,
-                              nullptr, sizeof(key), nullptr, &key) != noErr
-            || key.signature != signature || key.id < 1 || key.id > 2)
-            return eventNotHandledErr;
-
-        auto &self = *static_cast<Backend *>(context);
-        auto &held = self.held_[key.id - 1];
-        if (GetEventKind(event) == kEventHotKeyReleased) {
-            held = false;
-        } else if (!held) {
-            held = true;
-            emit self.owner_.captureRequested(key.id == 2);
-        }
-        return noErr;
-    }
-
-    static constexpr OSType signature = 0x5346524d;
-    EventHandlerRef handler_ = nullptr;
-    std::array<EventHotKeyRef, 2> keys_{};
-    std::array<bool, 2> held_{};
 #elif defined(Q_OS_LINUX)
     std::unique_ptr<PortalShortcuts> portal_;
     std::unique_ptr<X11Shortcuts> x11_;
@@ -507,19 +428,13 @@ QString GlobalShortcuts::description(bool region) const
 QString GlobalShortcuts::defaultKeys(bool region, RegionShortcutPreset preset)
 {
     if (region && preset == RegionShortcutPreset::System) {
-#if defined(Q_OS_MACOS)
-        return QStringLiteral("⌘⇧5");
-#elif defined(Q_OS_WIN)
+#if defined(Q_OS_WIN)
         return QStringLiteral("Win+S");
 #else
         return QStringLiteral("Super+S");
 #endif
     }
-#if defined(Q_OS_MACOS)
-    return region ? QStringLiteral("⌘⌥⇧2") : QStringLiteral("⌘⌥⇧1");
-#else
     return region ? QStringLiteral("Ctrl+Alt+Shift+2") : QStringLiteral("Ctrl+Alt+Shift+1");
-#endif
 }
 
 #if defined(Q_OS_LINUX)

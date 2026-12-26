@@ -207,7 +207,7 @@ void FreezeCutApplication::start()
         trayMenu_->addAction(i18n::text("Library"), this, &FreezeCutApplication::showLibrary);
         trayMenu_->addAction(i18n::text("Settings…"), this, &FreezeCutApplication::showSettings);
         trayMenu_->addAction(i18n::text("Welcome Guide…"), this, [this] { openDesktop(true); });
-#if defined(FREEZECUT_MAC_APP_STORE) || defined(FREEZECUT_WINDOWS_STORE) || defined(FREEZECUT_LINUX_SNAP)
+#if defined(FREEZECUT_WINDOWS_STORE) || defined(FREEZECUT_LINUX_SNAP)
         trayMenu_->addAction(i18n::text("Privacy Policy"), this, [] {
             QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Xopoko/FreezeCut/blob/main/PRIVACY.md")));
         });
@@ -216,7 +216,6 @@ void FreezeCutApplication::start()
                 i18n::text("FreezeCut uses Qt Base under the GNU Lesser General Public License version 3."),
                 QMessageBox::Close);
             const auto directory = QDir(QCoreApplication::applicationDirPath());
-#if defined(FREEZECUT_WINDOWS_STORE) || defined(FREEZECUT_LINUX_SNAP)
 #ifdef FREEZECUT_LINUX_SNAP
             const QDir notices(directory.absoluteFilePath(QStringLiteral("../share/doc/freezecut/Qt-notices")));
 #else
@@ -231,18 +230,8 @@ void FreezeCutApplication::start()
                     licenseText.append(QString::fromUtf8(file.readAll()));
             }
             notice.setDetailedText(licenseText.join(QStringLiteral("\n\n")));
-#else
-            auto *licenses = notice.addButton(i18n::text("View Licenses"), QMessageBox::ActionRole);
-#endif
             auto *source = notice.addButton(i18n::text("Get Source Code"), QMessageBox::ActionRole);
             notice.exec();
-#ifdef FREEZECUT_MAC_APP_STORE
-            if (notice.clickedButton() == licenses) {
-                QDesktopServices::openUrl(QUrl::fromLocalFile(directory.absoluteFilePath(
-                    QStringLiteral("../Resources/Qt-notices"))));
-                return;
-            }
-#endif
             if (notice.clickedButton() == source)
                 QDesktopServices::openUrl(QUrl(QStringLiteral(FREEZECUT_STORE_SOURCE_URL)));
         });
@@ -685,11 +674,6 @@ void FreezeCutApplication::captureAfterHiding(bool surfaceWasVisible)
 #else
     const auto capture = [this] { capture_.capture(region_); };
 #endif
-#ifdef Q_OS_MACOS
-    // ScreenCaptureKit filters out FreezeCut even while its windows are being hidden.
-    Q_UNUSED(surfaceWasVisible);
-    QTimer::singleShot(0, this, capture);
-#else
     if (!surfaceWasVisible) {
         QTimer::singleShot(0, this, capture);
         return;
@@ -704,7 +688,6 @@ void FreezeCutApplication::captureAfterHiding(bool surfaceWasVisible)
     });
 #else
     QTimer::singleShot(compositorDelayMs, this, capture);
-#endif
 #endif
 }
 

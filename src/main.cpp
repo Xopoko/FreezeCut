@@ -124,9 +124,6 @@ int main(int argc, char **argv)
         return argumentError(QStringLiteral("--no-preview requires --output <file.png>."));
     }
 
-#if defined(Q_OS_MACOS)
-    qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
-#endif
     QApplication app(argc, argv);
     const auto translator = i18n::install(loadLanguage(defaultSettingsDirectory()));
     QApplication::setApplicationDisplayName(QStringLiteral("FreezeCut"));
@@ -170,19 +167,6 @@ int main(int argc, char **argv)
             case SingleInstance::Request::Quiet: break;
             }
         });
-#if defined(Q_OS_MACOS)
-        // Finder can reopen the running app by activating it without starting a new process.
-        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &controller,
-                         [&controller](Qt::ApplicationState state) {
-            if (state != Qt::ApplicationActive)
-                return;
-            for (const QWidget *window : QApplication::topLevelWidgets()) {
-                if (window->isVisible())
-                    return;
-            }
-            controller.activate(LaunchOptions::Mode::Desktop);
-        });
-#endif
     }
     controller.start();
     return app.exec();

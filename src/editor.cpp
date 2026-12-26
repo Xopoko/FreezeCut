@@ -655,11 +655,7 @@ struct EditorWindow::Ui {
         stack->addLayout(buttons);
         stack->addSpacing(22);
 
-#ifdef Q_OS_MACOS
-        const QString tip = i18n::text("The shortcuts work in any app while FreezeCut is in the menu bar.");
-#else
         const QString tip = i18n::text("The shortcuts work in any app while FreezeCut is running.");
-#endif
         shortcutTip = theme::label(tip, "caption", content);
         shortcutTip->setAlignment(Qt::AlignCenter);
         shortcutTip->setWordWrap(true);

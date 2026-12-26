@@ -80,9 +80,6 @@ CaptureNotification::CaptureNotification()
     setAttribute(Qt::WA_ShowWithoutActivating);
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_QuitOnClose, false);
-#ifdef Q_OS_MACOS
-    setAttribute(Qt::WA_MacAlwaysShowToolWindow);
-#endif
     setWindowTitle(i18n::text("FreezeCut — Screenshot"));
     setAccessibleName(i18n::text("Edit screenshot"));
     setCursor(Qt::PointingHandCursor);

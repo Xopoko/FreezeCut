@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/Xopoko/FreezeCut/actions/workflows/build.yml"><img src="https://github.com/Xopoko/FreezeCut/actions/workflows/build.yml/badge.svg" alt="Build and test"></a>
+  <img src="https://img.shields.io/badge/Swift-6.4-f05138?style=flat-square&labelColor=151a20" alt="Swift 6.4">
   <img src="https://img.shields.io/badge/Qt-6-5fe3b5?style=flat-square&labelColor=151a20" alt="Qt 6">
   <img src="https://img.shields.io/badge/C%2B%2B-20-5fe3b5?style=flat-square&labelColor=151a20" alt="C++20">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-5fe3b5?style=flat-square&labelColor=151a20" alt="MIT license"></a>
@@ -32,7 +33,7 @@
 - **One shortcut away.** Press `⌘⌥⇧2` or `Ctrl+Alt+Shift+2` in any app. Click a highlighted window or drag over the frozen screen to capture a region.
 - **Markup before sharing.** Redact covers sensitive details in the edited image. Blur softens details. Annotate with arrows, pen or rectangles, with full undo.
 - **Copy text from a screenshot.** Scan on your device, then select words on the image or copy all the text at once.
-- **Native on every desktop.** C++ and Qt Widgets. Capture, edit and save without an account. It follows your system's light or dark appearance.
+- **Native on every desktop.** Swift, AppKit and SwiftUI on macOS, C++ and Qt Widgets on Windows and Linux. Capture, edit and save without an account. It follows your system's light or dark appearance.
 - **Automatic local history.** Open Library to find your captures on this device. You can also share screenshots across devices through Tailscale or an existing SSH library.
 - **Scriptable.** Capture from the command line or a desktop shortcut, straight to a PNG.
 
@@ -169,6 +170,20 @@ On macOS the binary is `FreezeCut.app/Contents/MacOS/FreezeCut`. `--output` writ
 
 ## Building
 
+### macOS
+
+Use Xcode 27 with Swift 6.4. The Mac app uses Apple frameworks and has no external package dependencies. Open [macOS/Package.swift](macOS/Package.swift) in Xcode to work on the source. From the repository root, run
+
+```sh
+swift test --package-path macOS
+bash scripts/build-macos.sh build-macos
+open build-macos/FreezeCut.app
+```
+
+Add `--universal` to the build command for an Apple Silicon and Intel bundle. Quit any other running copy before launching it. The app uses the existing profile and bundle identifier, and macOS may ask for Screen Recording permission again after a build or signature change. See [the release guide](docs/release.md#macos-app) for DMG and App Store builds.
+
+### Windows and Linux
+
 Requirements: CMake 3.21.1+, a C++20 compiler and Qt 6.4+ (Qt 6.8+ with MSVC on Windows). Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt` if CMake does not find Qt.
 
 ```sh
@@ -179,9 +194,9 @@ ctest --test-dir build --output-on-failure
 python3 -B -m unittest discover -s server
 ```
 
-`cmake --install build --prefix <dir>` stages a self-contained app on Windows and macOS. On Ubuntu, `cpack --config build/CPackConfig.cmake -B dist` builds the DEB.
+`cmake --install build --prefix <dir>` stages a self-contained app on Windows. On Ubuntu, `cpack --config build/CPackConfig.cmake -B dist` builds the DEB.
 
-The screenshots and the demo above come from the app itself: `build/freezecut_shots <dir>` renders every window and state, and `--demo-editor` / `--demo-region` record the demo frames. See [architecture](docs/architecture.md).
+The screenshots and demo above use the Qt interface. On Windows or Linux, `build/freezecut_shots <dir>` renders every window and state, and `--demo-editor` / `--demo-region` record the demo frames. See [architecture](docs/architecture.md).
 
 ## Contributing
 

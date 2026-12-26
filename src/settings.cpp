@@ -4,12 +4,6 @@
 #include "localization.h"
 #include "tailscale.h"
 
-#ifdef FREEZECUT_MAC_APP_STORE
-#include "platform/macos_paths.h"
-
-#include <QStandardPaths>
-#endif
-
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -201,20 +195,13 @@ QString HostedLibrarySettings::validationError() const
     return {};
 }
 
-#ifndef FREEZECUT_MAC_APP_STORE
 static QString legacySettingsDirectory()
 {
     return QDir::home().filePath(QStringLiteral(".screenframe"));
 }
-#endif
 
 QString defaultSettingsDirectory()
 {
-#ifdef FREEZECUT_MAC_APP_STORE
-    // A separate profile in the sandbox lets the Store and standalone versions coexist.
-    const QDir appSupport(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
-    return appSupport.filePath(QStringLiteral("FreezeCut/.frameline"));
-#else
 #ifdef FREEZECUT_LINUX_SNAP
     const QString common = qEnvironmentVariable("SNAP_USER_COMMON");
     if (QDir::isAbsolutePath(common))
@@ -230,7 +217,6 @@ QString defaultSettingsDirectory()
         return legacy;
     }
     return current;
-#endif
 }
 
 bool welcomeCompleted(const QString &directory)
@@ -339,26 +325,6 @@ std::optional<LibrarySettings> librarySettingsFromConnectionCode(const QString &
     return settings;
 }
 
-#ifdef FREEZECUT_MAC_APP_STORE
-static QString copiedDefaultLibraryDirectory(const QString &path, const QString &settingsDirectory)
-{
-    if (path.isEmpty() || QDir::cleanPath(settingsDirectory) != defaultSettingsDirectory())
-        return path;
-
-    const QString accountHome = macAccountHomeDirectory();
-    const QString copy = defaultHostedLibraryDirectory(settingsDirectory);
-    if (accountHome.isEmpty() || !QFileInfo(copy).isDir())
-        return path;
-
-    const QDir home(accountHome);
-    const QString clean = QDir::cleanPath(path);
-    if (clean == home.filePath(QStringLiteral(".frameline/library"))
-        || clean == home.filePath(QStringLiteral(".screenframe/library"))) {
-        return copy;
-    }
-    return path;
-}
-#else
 // A library folder inside the old ScreenFrame settings folder moved with it to the Frameline profile.
 static QString movedFromLegacyDirectory(const QString &path)
 {
@@ -372,7 +338,6 @@ static QString movedFromLegacyDirectory(const QString &path)
         return path;
     return QDir::toNativeSeparators(current + clean.mid(legacy.size()));
 }
-#endif
 
 QString loadLanguage(const QString &directory)
 {
@@ -410,11 +375,7 @@ AppSettings loadSettings(const QString &directory, QString *error)
                          object->value(QStringLiteral("autoCopyScreenshot")).toBool(true),
                          object->value(QStringLiteral("showCaptureNotification")).toBool(true),
                          readLanguage(*object)};
-#ifdef FREEZECUT_MAC_APP_STORE
-    settings.hostedLibrary.directory = copiedDefaultLibraryDirectory(settings.hostedLibrary.directory, directory);
-#else
     settings.hostedLibrary.directory = movedFromLegacyDirectory(settings.hostedLibrary.directory);
-#endif
     readError = hostedConnectionError(settings);
     report(error, readError);
     return readError.isEmpty() ? settings : AppSettings{};

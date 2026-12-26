@@ -17,11 +17,23 @@ Use a fresh profile and sample screenshots for these checks:
 4. Enable **Start FreezeCut when I sign in**, sign out and back in, and verify FreezeCut starts in the tray and serves the library. Launch the app again and check that the running instance opens its window. Disable the setting and verify it stays off at the next login.
 5. Connect to a disposable standalone library over SSH and verify browsing and automatic upload. Confirm that upgrading preserves settings and queued captures, and that queued captures stay with their original library when you switch destinations.
 
-## Windows and macOS dependencies
+## Windows dependencies
 
-The release workflow builds shared Qt Base 6.12.0 from the official source with Qt's patches for CVE-2026-105924, CVE-2026-105943, and CVE-2026-116337. It verifies the source and patches by SHA-256 before building. [Qt Base security patches](https://download.qt.io/official_releases/qt/6.12/)
+The Windows release workflow builds shared Qt Base 6.12.0 from the official source with Qt's patches for CVE-2026-105924, CVE-2026-105943, and CVE-2026-116337. It verifies the source and patches by SHA-256 before building. [Qt Base security patches](https://download.qt.io/official_releases/qt/6.12/)
 
-Publish the corresponding Qt source bundle alongside the Windows and macOS packages. It contains the upstream archive, the applied patches, their checksums, and the build recipe. Keep the included license texts, attribution, and library replacement instructions. [Qt redistribution obligations](https://www.qt.io/development/open-source-lgpl-obligations)
+Publish the corresponding Qt source bundle alongside the Windows package. It contains the upstream archive, the applied patches, their checksums, and the build recipe. Keep the included license texts, attribution, and library replacement instructions. [Qt redistribution obligations](https://www.qt.io/development/open-source-lgpl-obligations)
+
+## macOS app
+
+The macOS app is a Swift package in `macOS/` with no third-party dependencies. Building it requires Xcode 27 or later with Swift 6.4. CMake and Qt are not needed. The version comes from `CMakeLists.txt`.
+
+```sh
+swift test --package-path macOS --scratch-path build-macos/swift-tests
+bash scripts/build-macos.sh build-macos --universal
+bash scripts/package-macos.sh build-macos dist/FreezeCut-macOS-universal.dmg
+```
+
+`scripts/build-macos.sh` writes an ad hoc signed `FreezeCut.app` to the build directory. Leave out `--universal` to build only for the current Mac's architecture.
 
 For a public macOS download, use a Developer ID signature and Apple's notarization service, then verify the downloaded package on a clean Mac. The artifact workflow stages ad hoc builds for testing. [Apple notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
@@ -75,22 +87,13 @@ Publish the application source and matching Qt archive under `v<version>-microso
 
 ## Mac App Store
 
-Use an Xcode-equipped Mac with CMake, Ninja and Python 3.12 or later. Prepare the pinned Qt inputs and build the shared SDK with App Store support. The default macOS SDK build includes Apple Silicon and Intel.
+Use a Mac with Xcode 27 or later. Pass a new build number for each upload. It becomes the bundle version and compiles the App Store variant.
 
 ```sh
-python3 scripts/release-qt.py source release-qt
-python3 scripts/build-release-qt.py release-qt/source release-qt/build release-qt/sdk --platform macos --app-store
-python3 scripts/release-qt.py notices release-qt/source release-qt/sdk release-qt/notices
-cmake -S . -B build-store -DCMAKE_BUILD_TYPE=Release \
-  '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
-  -DCMAKE_PREFIX_PATH="$PWD/release-qt/sdk" \
-  -DFREEZECUT_QT_NOTICES_DIR="$PWD/release-qt/notices" \
-  -DFREEZECUT_MAC_APP_STORE=ON -DFREEZECUT_MAC_BUILD_NUMBER=1
-cmake --build build-store --parallel
-ctest --test-dir build-store --output-on-failure
+bash scripts/build-macos.sh build-store --universal --store 1
 ```
 
-Use `bash scripts/package-mac-app-store.sh sandbox-test build-store /path/to/new-test-directory` to produce a locally signed app with a separate test container. To build with a modified Qt, edit the prepared Qt source, choose new `build` and `sdk` paths, then repeat the shared SDK and app builds. Prepare notices again from the modified source. The local test app runs independently of App Store receipts or distribution credentials. Grant it Screen Recording permission before testing capture.
+Use `bash scripts/package-mac-app-store.sh sandbox-test build-store /path/to/new-test-directory` to produce a locally signed app with a separate test container. The local test app runs independently of App Store receipts or distribution credentials. Grant it Screen Recording permission before testing capture.
 
 Sign a distribution package with the existing Apple Distribution and Mac Installer Distribution identities and a Mac App Store provisioning profile for `io.github.xopoko.Frameline`. Run `scripts/package-mac-app-store.sh` without arguments to see the supported commands. Test native region capture, PNG saving, clipboard copy, Library persistence and login behavior before sending the candidate to review.
 
@@ -98,7 +101,7 @@ The Store build keeps its Library in its App Sandbox container. To carry over a 
 
 The Mac App Store build supports local and Tailscale library connections. Use the direct download for SSH libraries, which need access to your existing SSH configuration and keys.
 
-Publish the exact application source and the matching Qt source archive under `v<version>-mac-app-store.<build>` on GitHub. The menu bar's **Open Source Licenses** links to that release and opens the bundled license notices. Use `python3 scripts/release-qt.py archive release-qt dist` to generate the corresponding Qt archive.
+Publish the exact application source under `v<version>-mac-app-store.<build>` on GitHub.
 
 ## Ubuntu dependencies
 

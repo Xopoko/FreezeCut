@@ -34,10 +34,6 @@ QString executablePath()
         if (!folder.isEmpty())
             candidates.append(QDir(folder).filePath(QStringLiteral("Tailscale/tailscale.exe")));
     }
-#elif defined(Q_OS_MACOS)
-    candidates = {QStringLiteral("/Applications/Tailscale.app/Contents/MacOS/Tailscale"),
-                  QStringLiteral("/usr/local/bin/tailscale"),
-                  QStringLiteral("/opt/homebrew/bin/tailscale")};
 #else
     candidates = {QStringLiteral("/usr/bin/tailscale"), QStringLiteral("/usr/local/bin/tailscale"),
                   QStringLiteral("/usr/sbin/tailscale"), QStringLiteral("/usr/local/sbin/tailscale")};
@@ -143,10 +139,6 @@ TailscaleMonitor::TailscaleMonitor(QObject *parent) : QObject(parent)
     process_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
         args->flags |= CREATE_NO_WINDOW;
     });
-#elif defined(Q_OS_MACOS)
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("TAILSCALE_BE_CLI"), QStringLiteral("1"));
-    process_.setProcessEnvironment(environment);
 #endif
 
     refreshTimer_.setInterval(checkIntervalMs);

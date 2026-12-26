@@ -27,8 +27,7 @@ esac
 [[ $(uname -s) == Darwin ]] || fail "Mac App Store packaging requires macOS."
 
 build_dir=$(cd -- "$2" && pwd -P)
-grep -Eq '^FREEZECUT_MAC_APP_STORE:BOOL=(ON|TRUE|YES|1)$' "$build_dir/CMakeCache.txt" \
-    || fail "Configure this build with FREEZECUT_MAC_APP_STORE=ON."
+[[ -d "$build_dir/FreezeCut.app" ]] || fail "Build FreezeCut.app first with scripts/build-macos.sh --store <build-number>."
 mkdir -p -- "$(dirname -- "$3")"
 output_dir=$(cd -- "$(dirname -- "$3")" && pwd -P)
 output="$output_dir/$(basename -- "$3")"
@@ -43,41 +42,18 @@ contents="$bundle/Contents"
 plist="$contents/Info.plist"
 plist_buddy=/usr/libexec/PlistBuddy
 
-cmake --install "$build_dir" --config Release --prefix "$work/stage"
+mkdir -- "$work/stage"
+ditto "$build_dir/FreezeCut.app" "$bundle"
 bundle_id=$("$plist_buddy" -c 'Print :CFBundleIdentifier' "$plist")
 [[ $bundle_id == io.github.xopoko.Frameline ]] || fail "The bundle does not match the FreezeCut App Store record."
 build_number=$("$plist_buddy" -c 'Print :CFBundleVersion' "$plist")
-[[ $build_number =~ ^[1-9][0-9]*$ ]] || fail "The bundle does not have a valid App Store build number."
-[[ -f "$contents/PlugIns/platforms/libqcocoa.dylib" ]] || fail "The Qt Cocoa platform plugin is missing."
-[[ -f "$contents/Resources/Qt-notices/README.txt" ]] || fail "The Qt notices are missing."
-
-executable="$contents/MacOS/FreezeCut"
-architectures=$(lipo -archs "$executable")
-find "$contents/MacOS" "$contents/Frameworks" "$contents/PlugIns" -type f -print0 >"$work/files"
-while IFS= read -r -d '' binary; do
-    if ! lipo -archs "$binary" >/dev/null 2>&1; then
-        continue
-    fi
-    for architecture in $architectures; do
-        lipo -verify_arch "$architecture" "$binary" || fail "Missing $architecture slice in $binary"
-    done
-    unexpected_dependencies=$(otool -L "$binary" | awk '
-        /^[[:space:]]/ && $1 !~ /^(@rpath\/|@loader_path\/|@executable_path\/|\/System\/Library\/|\/usr\/lib\/)/ {
-            print $1
-        }')
-    [[ -z "$unexpected_dependencies" ]] || fail "External dependencies in $binary: $unexpected_dependencies"
-done <"$work/files"
-
-sign_nested_code() {
-    find "$contents/Frameworks" "$contents/PlugIns" -type f -name '*.dylib' -exec "$@" {} +
-    find "$contents/Frameworks" -depth -type d -name '*.framework' -exec "$@" {} +
-}
+[[ $build_number =~ ^[1-9][0-9]*$ ]] || fail "Build FreezeCut.app with scripts/build-macos.sh --store <build-number>."
+architectures=$(lipo -archs "$contents/MacOS/FreezeCut")
 
 if [[ $mode == stage || $mode == sandbox-test ]]; then
     if [[ $mode == sandbox-test ]]; then
         # Use a separate container when testing with ad hoc signing.
         "$plist_buddy" -c "Set :CFBundleIdentifier $bundle_id.SandboxQA" "$plist"
-        sign_nested_code codesign --force --sign - --timestamp=none
         codesign --force --sign - --timestamp=none --entitlements "$entitlements" "$bundle"
         codesign --verify --deep --strict "$bundle"
     fi
@@ -113,7 +89,6 @@ cp -- "$entitlements" "$signed_entitlements"
 "$plist_buddy" -c "Add :com.apple.application-identifier string $application_id" "$signed_entitlements"
 "$plist_buddy" -c "Add :com.apple.developer.team-identifier string $team_id" "$signed_entitlements"
 
-sign_nested_code "${sign_code[@]}"
 "${sign_code[@]}" --entitlements "$signed_entitlements" "$bundle"
 codesign --verify --deep --strict "$bundle"
 if ! codesign --display --verbose=4 "--extract-certificates=$work/identity-" "$bundle" 2>"$work/signature"; then

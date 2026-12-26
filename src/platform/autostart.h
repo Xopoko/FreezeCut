@@ -22,7 +22,6 @@ void refreshAtStartup();
 namespace Detail {
 
 QString windowsCommand(const QString &executable);
-QByteArray macAgent(const QString &executable);
 QByteArray linuxEntry(const QString &executable);
 bool matchesPreviousEntry(const State &state, const QString &executable, bool screenFrame);
 State fileSnapshot(const QString &path, QString *error = nullptr);

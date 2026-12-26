@@ -37,9 +37,7 @@ signals:
     void cancelled();
 
 private:
-#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     static QList<CaptureWindow> windowTargets();
-#endif
 #ifdef Q_OS_WIN
     static QImage grabWindowsScreen(QScreen *screen);
 #endif

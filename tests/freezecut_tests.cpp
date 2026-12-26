@@ -98,12 +98,12 @@ private slots:
 #endif
     void standaloneLibrary();
     void libraryRejectsStaleSettings();
-#if !defined(Q_OS_WIN) && !defined(FREEZECUT_MAC_APP_STORE)
+#ifndef Q_OS_WIN
     void settingsMoveFromScreenFrame();
 #endif
 #if defined(Q_OS_WIN)
     void windowsRegionKey();
-#elif !defined(FREEZECUT_MAC_APP_STORE)
+#else
     void captureCopiesImageToClipboard();
 #endif
 };
@@ -685,7 +685,7 @@ void FreezeCutTests::settingsRoundTrip()
     saved.library.port = 19745;
     saved.useSystemRegionShortcut = true;
     QVERIFY2(saveSettings(saved, directory.path(), &error) && error.isEmpty(), "Valid settings should save.");
-#if !defined(Q_OS_WIN)
+#ifndef Q_OS_WIN
     const auto permissions = QFileInfo(directory.filePath(QStringLiteral("settings.json"))).permissions();
     const auto exposed = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
         | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
@@ -742,20 +742,12 @@ void FreezeCutTests::settingsDialog()
     QVERIFY2(!host->isVisible() && token->isVisible() && token->echoMode() == QLineEdit::Password,
              "Loopback settings must hide the SSH host and mask the access token.");
     transport->setCurrent(1);
-#ifdef FREEZECUT_MAC_APP_STORE
-    QVERIFY2(!transport->isVisible() && !host->isVisible(), "The Store build must hide SSH setup.");
-#else
     QVERIFY2(host->isVisible(), "SSH setup must expose the host field.");
-#endif
     save->click();
     QVERIFY2(window.isVisible() && window.result() != QDialog::Accepted,
              "An incomplete connection must not close settings on Save.");
 
     LibrarySettings fixture = validLibrary();
-#ifdef FREEZECUT_MAC_APP_STORE
-    fixture.transport = LibraryTransport::Local;
-    fixture.sshHost.clear();
-#endif
     host->setText(fixture.sshHost);
     device->setText(fixture.device);
     token->setText(fixture.token);
@@ -858,7 +850,7 @@ void FreezeCutTests::libraryRejectsStaleSettings()
              "An older Library instance must not queue a new capture after the destination changes.");
 }
 
-#if !defined(Q_OS_WIN) && !defined(FREEZECUT_MAC_APP_STORE)
+#ifndef Q_OS_WIN
 void FreezeCutTests::settingsMoveFromScreenFrame()
 {
     const QTemporaryDir home;
@@ -908,7 +900,7 @@ void FreezeCutTests::windowsRegionKey()
     QVERIFY2(heldAtStart.onS(true, true) == Decision::Pass && heldAtStart.onS(false, true) == Decision::Pass,
              "A key held while starting the hook must finish without interception.");
 }
-#elif !defined(FREEZECUT_MAC_APP_STORE)
+#else
 void FreezeCutTests::captureCopiesImageToClipboard()
 {
     if (QApplication::platformName() != QStringLiteral("offscreen") || ScreenCapture::usesScreenshotPortal())

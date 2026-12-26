@@ -9,8 +9,6 @@
 #include "platform/portal_request.h"
 #include <QUrl>
 #include <QWidget>
-#elif defined(Q_OS_MACOS)
-#include "platform/macos_capture.h"
 #endif
 
 bool ScreenCapture::usesScreenshotPortal()
@@ -77,17 +75,9 @@ void ScreenCapture::capture(bool region, QWidget *portalParent, bool interactive
         activeScreen = QGuiApplication::primaryScreen();
     const auto screens = region ? QGuiApplication::screens() : QList<QScreen *>{activeScreen};
 
-#if defined(Q_OS_MACOS)
-    if (QGuiApplication::platformName() == QStringLiteral("cocoa")) {
-        captureMacScreens(this, screens, region);
-        return;
-    }
-#endif
     QList<CaptureWindow> windows;
-#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (region)
         windows = windowTargets();
-#endif
     QList<CaptureFrame> frames;
     for (auto *screen : screens) {
         if (!screen)

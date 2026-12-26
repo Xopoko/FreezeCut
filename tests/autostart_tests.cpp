@@ -4,7 +4,6 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
-#include <QXmlStreamReader>
 
 #ifdef FREEZECUT_LINUX_SNAP
 #include "settings.h"
@@ -75,32 +74,6 @@ private slots:
         QVERIFY(Autostart::Detail::windowsCommand(QString(261, u'a')).isEmpty());
     }
 
-    void macAgentPreservesPathAndArguments()
-    {
-        const QString executable = u"/Applications/Screen & \"Frame\".app/Contents/MacOS/FreezeCut"_s;
-        const QByteArray contents = Autostart::Detail::macAgent(executable);
-        QXmlStreamReader xml(contents);
-        QStringList strings;
-        QStringList keys;
-        bool runAtLoad = false;
-        while (!xml.atEnd()) {
-            xml.readNext();
-            if (!xml.isStartElement())
-                continue;
-            if (xml.name() == u"key") {
-                keys.append(xml.readElementText());
-            } else if (xml.name() == u"string") {
-                strings.append(xml.readElementText());
-            } else if (xml.name() == u"true" && !keys.isEmpty() && keys.last() == u"RunAtLoad") {
-                runAtLoad = true;
-            }
-        }
-        QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
-        QCOMPARE(keys, (QStringList{u"Label"_s, u"ProgramArguments"_s, u"RunAtLoad"_s}));
-        QCOMPARE(strings, (QStringList{u"io.github.xopoko.Frameline"_s, executable, u"--tray"_s}));
-        QVERIFY(runAtLoad);
-    }
-
     void linuxEntryEscapesDesktopSyntax()
     {
         const auto entry = Autostart::Detail::linuxEntry(u"/a b/%c/\"$`\\/freezecut"_s);
@@ -123,14 +96,6 @@ private slots:
         const auto screenFrame = windowsCommand(u"C:/Apps/ScreenFrame/bin/ScreenFrameGUI.exe"_s);
         const auto otherInstall = windowsCommand(u"C:/Other/Frameline/bin/FramelineGUI.exe"_s);
         const auto manual = frameline + u" --custom"_s;
-#elif defined(Q_OS_MACOS)
-        using Autostart::Detail::macAgent;
-        const QString executable = u"/Applications/FreezeCut.app/Contents/MacOS/FreezeCut"_s;
-        const auto frameline = macAgent(u"/Applications/Frameline.app/Contents/MacOS/Frameline"_s);
-        auto screenFrame = macAgent(u"/Applications/ScreenFrame.app/Contents/MacOS/ScreenFrame"_s);
-        screenFrame.replace("io.github.xopoko.Frameline", "io.github.xopoko.ScreenFrame");
-        const auto otherInstall = macAgent(u"/Other/Frameline.app/Contents/MacOS/Frameline"_s);
-        const auto manual = frameline + "<!-- edited -->\n";
 #else
         using Autostart::Detail::linuxEntry;
         const QString executable = u"/usr/bin/freezecut"_s;

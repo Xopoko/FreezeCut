@@ -30,12 +30,6 @@
 #define FREEZECUT_NATIVE_MONITOR_GEOMETRY
 #endif
 
-#ifdef Q_OS_MACOS
-#include <CoreGraphics/CoreGraphics.h>
-#include <objc/message.h>
-#include <objc/runtime.h>
-#endif
-
 namespace {
 
 using RegionSelector::Target;
@@ -75,19 +69,6 @@ QRectF nativeScreenGeometry(QScreen *screen)
         return {};
     const auto &r = info.rcMonitor;
     return QRectF(r.left, r.top, r.right - r.left, r.bottom - r.top);
-}
-#endif
-
-#ifdef Q_OS_MACOS
-void placeAboveMenuBar(WId windowId)
-{
-    auto view = reinterpret_cast<id>(windowId);
-    const auto window = reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(
-        view, sel_registerName("window"));
-    if (window) {
-        reinterpret_cast<void (*)(id, SEL, long)>(objc_msgSend)(
-            window, sel_registerName("setLevel:"), CGWindowLevelForKey(kCGScreenSaverWindowLevelKey));
-    }
 }
 #endif
 
@@ -222,9 +203,6 @@ public:
             showFullScreen();
         } else {
             show();
-#ifdef Q_OS_MACOS
-            placeAboveMenuBar(winId());
-#endif
         }
     }
 

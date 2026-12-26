@@ -56,8 +56,7 @@ void present(QWidget &window, QSize size)
 {
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(size);
-    // Nothing places a window that never reaches the screen. Left in the screen's corner it lies under
-    // the menu bar and a MacBook's camera housing, where Qt insets the contents of a window.
+    // Nothing places a window that never reaches the screen. Keep it clear of the desktop's panels.
     window.move(window.screen()->availableGeometry().topLeft() + QPoint(40, 40));
     window.show();
     settle(200);
@@ -197,7 +196,7 @@ void drag(QWidget *canvas, QPointF from, QPointF to, int steps = 2)
 void editorShots()
 {
     EditorWindow editor;
-    editor.setShortcuts(QStringLiteral("⌘⌥⇧1"), QStringLiteral("⌘⌥⇧2"));
+    editor.setShortcuts(QStringLiteral("Ctrl+Alt+Shift+1"), QStringLiteral("Ctrl+Alt+Shift+2"));
     present(editor, QSize(1180, 780));
     shoot(editor, QStringLiteral("01-launcher"));
 
@@ -221,7 +220,7 @@ void editorShots()
     settle(150);
     shoot(editor, QStringLiteral("04-editor-copied"));
 
-    editor.setShortcuts(QStringLiteral("⌘⌥⇧1"), {}, QStringLiteral("The region shortcut is already used by another application."));
+    editor.setShortcuts(QStringLiteral("Ctrl+Alt+Shift+1"), {}, QStringLiteral("The region shortcut is already used by another application."));
     editor.setLibraryStatus(QStringLiteral("Library (3 pending): Could not reach the library over SSH. Check that library-server is online."));
     shoot(editor, QStringLiteral("05-editor-notices"));
 
@@ -230,7 +229,7 @@ void editorShots()
 
     editor.setCapture(sampleCapture(QSize(620, 240)));
     editor.setLibraryStatus({});
-    editor.setShortcuts(QStringLiteral("⌘⌥⇧1"), QStringLiteral("⌘⌥⇧2"));
+    editor.setShortcuts(QStringLiteral("Ctrl+Alt+Shift+1"), QStringLiteral("Ctrl+Alt+Shift+2"));
     editor.resize(1180, 780);
     shoot(editor, QStringLiteral("07-editor-small-capture"));
 }
@@ -484,7 +483,7 @@ void editorDemo(const QString &directory)
 {
     Recorder record(directory, 0);
     EditorWindow editor;
-    editor.setShortcuts(QStringLiteral("⌘⌥⇧1"), QStringLiteral("⌘⌥⇧2"));
+    editor.setShortcuts(QStringLiteral("Ctrl+Alt+Shift+1"), QStringLiteral("Ctrl+Alt+Shift+2"));
     present(editor, demoSize);
     settle();
 

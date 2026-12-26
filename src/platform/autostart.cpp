@@ -8,7 +8,6 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
-#include <QXmlStreamWriter>
 
 namespace Autostart {
 namespace {
@@ -25,7 +24,7 @@ bool fail(QString *error, const QString &message)
     return false;
 }
 
-#if !defined(FREEZECUT_MAC_APP_STORE) && !defined(FREEZECUT_WINDOWS_STORE)
+#ifndef FREEZECUT_WINDOWS_STORE
 QString executablePath()
 {
     const QFileInfo current(QCoreApplication::applicationFilePath());
@@ -49,9 +48,7 @@ const auto legacyRunValue = QStringLiteral("ScreenFrame");
 #else
 QString entryPath(const QString &id = appId)
 {
-#ifdef Q_OS_MACOS
-    return QDir::home().filePath(QStringLiteral("Library/LaunchAgents/") + id + QStringLiteral(".plist"));
-#elif defined(FREEZECUT_LINUX_SNAP)
+#if defined(FREEZECUT_LINUX_SNAP)
     const QString data = qEnvironmentVariable("SNAP_USER_DATA");
     if (!QDir::isAbsolutePath(data))
         return {};
@@ -61,15 +58,6 @@ QString entryPath(const QString &id = appId)
     if (config.isEmpty())
         return {};
     return QDir(config).filePath(QStringLiteral("autostart/") + id + QStringLiteral(".desktop"));
-#endif
-}
-
-QByteArray entryContents(const QString &executable)
-{
-#ifdef Q_OS_MACOS
-    return Detail::macAgent(executable);
-#else
-    return Detail::linuxEntry(executable);
 #endif
 }
 #endif
@@ -91,32 +79,6 @@ QString Detail::windowsCommand(const QString &executable)
 }
 
 namespace {
-
-QByteArray macAgentWithLabel(const QString &executable, const QString &label)
-{
-    if (executable.isEmpty())
-        return {};
-    QByteArray contents;
-    QXmlStreamWriter xml(&contents);
-    xml.setAutoFormatting(true);
-    xml.writeStartDocument();
-    xml.writeDTD(QStringLiteral("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-                                "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"));
-    xml.writeStartElement(QStringLiteral("plist"));
-    xml.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
-    xml.writeStartElement(QStringLiteral("dict"));
-    xml.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
-    xml.writeTextElement(QStringLiteral("string"), label);
-    xml.writeTextElement(QStringLiteral("key"), QStringLiteral("ProgramArguments"));
-    xml.writeStartElement(QStringLiteral("array"));
-    xml.writeTextElement(QStringLiteral("string"), executable);
-    xml.writeTextElement(QStringLiteral("string"), trayArgument);
-    xml.writeEndElement();
-    xml.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));
-    xml.writeEmptyElement(QStringLiteral("true"));
-    xml.writeEndDocument();
-    return xml.hasError() ? QByteArray() : contents;
-}
 
 QByteArray linuxEntryWithName(const QString &executable, const QByteArray &name)
 {
@@ -143,11 +105,6 @@ QByteArray linuxEntryWithName(const QString &executable, const QByteArray &name)
 
 } // namespace
 
-QByteArray Detail::macAgent(const QString &executable)
-{
-    return macAgentWithLabel(executable, appId);
-}
-
 QByteArray Detail::linuxEntry(const QString &executable)
 {
     return linuxEntryWithName(executable, "FreezeCut");
@@ -172,18 +129,6 @@ bool Detail::matchesPreviousEntry(const State &state, const QString &executable,
     return directory.endsWith(suffix, Qt::CaseInsensitive)
         && command.compare(windowsCommand(directory.chopped(suffix.size()) + u'/' + previousName
                             + QStringLiteral("/bin/") + previousExe), Qt::CaseInsensitive) == 0;
-#elif defined(Q_OS_MACOS)
-    if (!state.isEnabled() || current.fileName() != QStringLiteral("FreezeCut"))
-        return false;
-    const QByteArray entry = state.entry.toByteArray();
-    const QString &label = screenFrame ? legacyAppId : appId;
-    if (entry == macAgentWithLabel(current.dir().filePath(previousName), label))
-        return true;
-    const QString suffix = QStringLiteral("/FreezeCut.app/Contents/MacOS");
-    const QString directory = current.absolutePath();
-    return directory.endsWith(suffix)
-        && entry == macAgentWithLabel(directory.chopped(suffix.size()) + u'/' + previousName
-                                     + QStringLiteral(".app/Contents/MacOS/") + previousName, label);
 #else
     return state.isEnabled() && current.fileName() == QStringLiteral("freezecut")
         && state.entry.toByteArray() == linuxEntryWithName(current.dir().filePath(previousName.toLower()),
@@ -245,7 +190,7 @@ bool isEnabled(QString *error)
     return snapshot(error).isEnabled();
 }
 
-#if !defined(FREEZECUT_MAC_APP_STORE) && !defined(FREEZECUT_WINDOWS_STORE)
+#ifndef FREEZECUT_WINDOWS_STORE
 State snapshot(QString *error)
 {
     if (error)
@@ -307,7 +252,7 @@ State startupEntry(const QString &executable, QString *error)
     }
     return {command};
 #else
-    const QByteArray contents = entryContents(executable);
+    const QByteArray contents = Detail::linuxEntry(executable);
     if (contents.isEmpty()) {
         fail(error, i18n::text("Move FreezeCut to a folder with a simpler name and try again."));
         return {};
