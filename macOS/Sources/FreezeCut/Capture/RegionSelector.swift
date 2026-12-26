@@ -168,7 +168,7 @@ final class SelectionOverlay: NSView {
     private let hintLabel = NSTextField(labelWithString: "")
     private let badge = FlippedView()
     private let badgeLabel = NSTextField(labelWithString: "")
-    private lazy var cancelButton = NSButton(title: L("Cancel  ·  Esc"), target: self, action: #selector(cancelSelection))
+    private(set) lazy var cancelButton = NSButton(title: L("Cancel  ·  Esc"), target: self, action: #selector(cancelSelection))
     private let windowHint = L("Click to capture this window  ·  Drag for a region")
     private let screenHint = L("Click to capture the screen  ·  Drag for a region")
 
@@ -243,8 +243,12 @@ final class SelectionOverlay: NSView {
         }
     }
 
+    private func isOverCancel(_ point: CGPoint) -> Bool {
+        !hint.isHidden && cancelButton.convert(cancelButton.bounds, to: self).contains(point)
+    }
+
     func pointerMoved(to point: CGPoint) {
-        let overCancel = !hint.isHidden && cancelButton.convert(cancelButton.bounds, to: self).contains(point)
+        let overCancel = isOverCancel(point)
         let inside = bounds.contains(point) && !overCancel
         (overCancel ? NSCursor.arrow : .crosshair).set()
         moveGuides(to: inside ? point : nil)
@@ -419,7 +423,7 @@ final class SelectionOverlay: NSView {
             cancelSelection()
         case 36, 76:
             // Return picks whatever is under the pointer, the same as a click.
-            if !event.isARepeat, window?.firstResponder === self { captureUnderPointer() }
+            if !event.isARepeat, window?.firstResponder === self { activate(at: RegionSelector.pointerLocation) }
         case 48:
             super.keyDown(with: event)
         default:
@@ -430,7 +434,7 @@ final class SelectionOverlay: NSView {
     override func cancelOperation(_ sender: Any?) { cancelSelection() }
 
     override func accessibilityPerformPress() -> Bool {
-        captureUnderPointer()
+        activate(at: RegionSelector.pointerLocation)
         return true
     }
 
@@ -439,9 +443,12 @@ final class SelectionOverlay: NSView {
         return true
     }
 
-    private func captureUnderPointer() {
-        guard let selector, !selector.state.isPressed else { return }
-        let point = RegionSelector.desktopPoint(NSEvent.mouseLocation)
+    func activate(at point: CGPoint) {
+        guard let selector, !selector.state.isPressed, display.bounds.contains(point) else { return }
+        if isOverCancel(viewPoint(point)) {
+            cancelSelection()
+            return
+        }
         selector.press(point)
         selector.release(at: point)
     }

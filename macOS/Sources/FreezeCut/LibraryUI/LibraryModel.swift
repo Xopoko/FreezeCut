@@ -262,10 +262,16 @@ final class LibraryModel {
         case .right: return select(offset: rightToLeft ? -1 : 1)
         case .up: return select(offset: -columns)
         case .down: return select(offset: columns)
-        case .home: return select(offset: -items.count)
-        case .end: return select(offset: items.count)
+        case .home: return select(items.first)
+        case .end: return select(items.last)
         default: return false
         }
+        return true
+    }
+
+    private func select(_ item: LibraryItem?) -> Bool {
+        guard let item else { return false }
+        selection = item.id
         return true
     }
 

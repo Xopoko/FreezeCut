@@ -129,6 +129,24 @@ import Testing
         }
     }
 
+    @MainActor @Test func activatingCancelNeverPressesTheWindowBehindIt() throws {
+        let frame = CGRect(x: -900, y: 200, width: 900, height: 600)
+        let display = FrozenDisplay(id: 1, bounds: frame, image: image(90, 60))
+        let selector = RegionSelector(desktop: FrozenDesktop(displays: [display]), windows: [frame])
+        let overlay = SelectionOverlay(display: display, topInset: 32, selector: selector)
+        overlay.layoutSubtreeIfNeeded()
+        let button = overlay.cancelButton.convert(overlay.cancelButton.bounds, to: overlay)
+        try #require(!button.isEmpty)
+        let cancel = CGPoint(x: frame.minX + button.midX, y: frame.minY + button.midY)
+
+        let window = CGPoint(x: frame.midX, y: frame.midY)
+        overlay.activate(at: window)
+        #expect(selector.state.cursor == window && selector.state.highlighted == 0)
+        overlay.pointerMoved(to: overlay.viewPoint(cancel))
+        overlay.activate(at: cancel)
+        #expect(selector.state.cursor == window && selector.state.highlighted == nil)
+    }
+
     @MainActor @Test func badgeStaysInsideDisplay() {
         let screen = CGRect(x: 0, y: 0, width: 400, height: 300)
         let size = CGSize(width: 90, height: 26)

@@ -105,6 +105,7 @@ struct LibraryUITests {
         var copied = 0, scanned = 0
         model.onCopy = { _ in copied += 1 }
         model.onScan = { _ in scanned += 1 }
+        #expect(!model.handle(.home) && !model.handle(.end))
         model.refresh()
         await backend.list(["a", "b", "c", "d", "e"])
         await until { model.items.count == 5 }
@@ -116,6 +117,10 @@ struct LibraryUITests {
         #expect(press(.down) == "e")
         #expect(press(.home) == "a")
         #expect(press(.end) == "e")
+        model.columns = 5 // One full row: Home and End still move, Up and Down stay put.
+        #expect(press(.up) == "e" && press(.down) == "e")
+        #expect(press(.home) == "a" && press(.end) == "e")
+        model.columns = 3
         #expect(press(.up) == "b")
         #expect(press(.right) == "c")
         #expect(press(.down) == "e")
