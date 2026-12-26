@@ -33,7 +33,7 @@ jobs:
         run: python3 -B -m unittest discover -s server
 
   macos:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode with Swift 6.4
